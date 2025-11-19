@@ -1,0 +1,86 @@
+{
+  "metadata": {
+    "timestamp": "20251114_091101",
+    "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+    "fitted_parameters": [
+      "relative_humidity",
+      "d18O_vapor",
+      "D_prime_17O_vapor",
+      "porosity"
+    ],
+    "n_evaluations": 4,
+    "optimization_success": true,
+    "best_residual": 26.053479067132624,
+    "optimization_time": 314.25540947914124,
+    "convergence_threshold": 0.001,
+    "parameter_bounds": {
+      "relative_humidity": [
+        5.0,
+        20.0
+      ],
+      "d18O_vapor": [
+        -20.0,
+        0.0
+      ],
+      "D_prime_17O_vapor": [
+        -10.0,
+        50.0
+      ],
+      "porosity": [
+        0.3,
+        0.35
+      ]
+    }
+  },
+  "target_data": {
+    "depths": [
+      2.5,
+      7.5,
+      12.5,
+      17.5,
+      22.5,
+      35.0,
+      55.0,
+      65.0,
+      75.0,
+      85.0,
+      95.0
+    ],
+    "d18O": [
+      0.2524,
+      2.8648,
+      3.4489,
+      -6.8061,
+      -10.3328,
+      -13.8,
+      -13.8,
+      -13.8,
+      -13.8,
+      -13.8,
+      -13.8
+    ],
+    "D17O": [
+      -99,
+      -199,
+      -44,
+      15,
+      20,
+      45,
+      45,
+      45,
+      45,
+      45,
+      45
+    ]
+  },
+  "evaluations": [
+    {
+      "evaluation_id": "0bfd2453_459629_893",
+      "parameters": {
+        "relative_humidity": 7.840087223714169,
+        "d18O_vapor": -5.008434000478559,
+        "D_prime_17O_vapor": 39.05640547950853,
+        "porosity": 0.3455860658890907
+      },
+      "residual": 26.05347906751263,
+      "is_best": 

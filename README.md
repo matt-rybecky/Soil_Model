@@ -1,34 +1,30 @@
 # Soil Evaporation Model with Triple Oxygen Isotope Tracking
 
-A comprehensive numerical model for simulating water evaporation from soils with simultaneous tracking of oxygen isotope compositions (δ¹⁸O, δ¹⁷O, Δ'¹⁷O).
+A comprehensive numerical model for simulating water evaporation from soils with simultaneous tracking of liquid water isotopologue compositions (δ¹⁸O, δ¹⁷O, Δ'¹⁷O).
 
 ## Authors & Attribution
 
-- **Dan Breecker** (University of Texas at Austin) - Original scientific model development
-- **Matthew Rybecky** (University of New Mexico) - Python implementation and optimization
-- **Catt Peshek** (University of New Mexico) - Research collaboration and validation
+- **Catt Peshek** (University of New Mexico) - Experimental design and conduction, model concepts, and lead researcher
+- **Dan Breecker** (University of Texas at Austin) - Original scientific model development and advisement
+- **Zach Sharp** (University of New Mexico) - Isotope physics validation, model concepts, and advisement
+- **Matthew Rybecky** (University of New Mexico) - Python implementation, physics validation and computational optimization
+
 
 ## Citation
 
 If you use this model in research, please cite:
-[Manuscript in preparation - Breecker, D.L., Rybecky, M., Peshek, C.]
+[Manuscript in preparation - Peshek, C., Breecker, D.L., Sharp Z., Rybecky, M.]
 
 ## Scientific Background
 
-This model implements the Craig-Gordon equilibration theory for oxygen isotope fractionation during soil water evaporation. Key features include:
+This model implements the Craig-Gordon equilibration theory for oxygen isotope fractionation during water, water vapor transitions. Key features include:
 
-- **Vapor Diffusion**: Molecular diffusion of water isotopologues through soil pores using Fick's law
+- **Temperature Diffusion**: Solves the heat equation with or without surface forcing and updates all temperature dependent factors of the model (toggleable)
+- **Vapor Diffusion**: Molecular diffusion of water isotopologues through soil pores using Fick's second law with isotologue mass tracking
 - **Equilibrium Fractionation**: Temperature-dependent liquid-vapor equilibrium based on Horita & Wesolowski (1994)
-- **Kinetic Fractionation**: Mass-dependent diffusion rate differences between isotopologues
+- **Kinetic Fractionation**: Mass-dependent phase change rate differences between isotopologues controlled by Craig-Gordon theory
 - **Atmospheric Forcing**: ERA5 meteorological data or constant atmospheric conditions
-- **Boundary Layer Physics**: Aerodynamic resistance and flux/resistance coupling at soil surface
-
-### Key Physics
-
-1. **Diffusion Equation**: ∂C/∂t = ∂/∂z[D(z,T) × ∂C/∂z] for each isotopologue
-2. **Craig-Gordon Equilibration**: Partitioning of water between liquid and vapor phases
-3. **Fractionation Factors**: α₁₈₁₆ = exp[(-7.685 + 6713/T - 1.666×10⁶/T²) / 1000]
-4. **Surface Flux**: Evaporation rate controlled by vapor pressure gradient and aerodynamic resistance
+- **Boundary Layer Physics**: Aerodynamic resistance and flux/resistance coupling at soil surface (Monun-Obethsd.... citation)
 
 ## Installation
 
@@ -104,34 +100,15 @@ sudo dnf install python3-tkinter
    - Atmospheric conditions (temperature, humidity, isotope composition)
    - Numerical settings (simulation duration, time steps)
 
-3. **Select input data** (optional):
-   - ERA5 meteorological data (CSV format)
-   - Field measurement data for validation
+3. **Select input data** (constant or variable):
+   - Select atmospheric conditions (input fields)
+   - Meteorological data (CSV format)
+   
 
 4. **Run simulation** and view results:
-   - Real-time progress monitoring
-   - Automatic plotting of results
+   - Real-time progress monitoring in the terminal
+   - Comprehensive plotting tools for results visualization
    - Export options for data and figures
-
-### Command Line Usage
-
-For programmatic control or batch processing:
-
-```python
-from soil_model import SoilEvaporationModel
-from config_manager import load_config
-
-# Load configuration
-config = load_config('config/default_config.yaml')
-
-# Create and run model
-model = SoilEvaporationModel(config)
-model.setup_model()
-results = model.run_simulation()
-
-# Access results
-print(f"Total evaporation: {results['evaporation_summary']['total_evaporation_mm']:.2f} mm")
-```
 
 ### Sample Data
 
@@ -144,17 +121,12 @@ The model comes with sample datasets for testing and learning:
 - **Variables**: Temperature, humidity, pressure, skin temperature
 - **Temporal Resolution**: Hourly data
 
-#### Field Data Examples
-- **Location**: `field_data/` directory
-- **Content**: Laboratory evaporation experiments
-- **Format**: CSV files with time series measurements
-- **Purpose**: Model validation and parameter calibration
 
 ## Model Configuration
 
 ### Configuration Files
 
-The model uses YAML configuration files for parameter specification:
+The model uses JSON configuration files for parameter specification:
 
 ```yaml
 # Example configuration structure
@@ -183,12 +155,12 @@ Key parameters affecting model behavior:
    - Water content: Determines liquid/vapor partitioning
 
 2. **Atmospheric Conditions**:
-   - Temperature: Exponential effect on vapor pressure
+   - Temperature: Exponential effect on vapor pressure, mild effect on     fractionation
    - Humidity: Controls evaporation driving force
    - Wind speed: Affects boundary layer resistance
 
 3. **Isotope Composition**:
-   - Initial δ¹⁸O: Starting isotope signature
+   - Initial δ¹⁸O: Starting isotope parameter
    - Δ'¹⁷O: Triple oxygen isotope parameter
 
 ## Data Formats
@@ -198,9 +170,9 @@ Key parameters affecting model behavior:
 Required CSV format for meteorological forcing:
 
 ```csv
-datetime,temperature_2m,skin_temperature,relative_humidity,surface_pressure
-2023-06-01 00:00:00,22.5,24.1,65.2,101325
-2023-06-01 01:00:00,21.8,23.4,68.1,101320
+datetime,temperature_2m,skin_temperature,relative_humidity,surface_pressure, wind_speed
+2023-06-01 00:00:00,22.5,24.1,65.2,101325,2
+2023-06-01 01:00:00,21.8,23.4,68.1,101320,3
 ...
 ```
 
@@ -210,38 +182,11 @@ datetime,temperature_2m,skin_temperature,relative_humidity,surface_pressure
 - `skin_temperature`: Soil surface temperature (°C)
 - `relative_humidity`: Relative humidity (%)
 - `surface_pressure`: Atmospheric pressure (Pa)
-
-### Field Data Format
-
-For model validation, use this CSV structure:
-
-```csv
-time_hours,temperature,humidity,evaporation_mm,d18O_vapor
-0.0,25.0,50.0,0.0,-15.0
-6.0,27.2,45.8,1.2,-12.5
-12.0,29.1,42.3,2.8,-10.1
-...
-```
+- `wind_speed`: Wind Speed (m/s)
 
 ### Output Data
 
-The model generates several output files:
-
-#### Primary Results (`results_YYYYMMDD_HHMMSS.csv`)
-- Time series of soil profiles
-- Temperature, water content, isotope compositions
-- Vapor and liquid concentrations at each depth
-
-#### Evaporation Summary (`evaporation_summary.csv`)
-- Time series of evaporation rates
-- Cumulative evaporation
-- Atmospheric conditions
-
-#### Mass Balance (`mass_balance.csv`)
-- Total water mass tracking
-- Conservation verification
-- Phase partitioning over time
-
+FILL IN HERE
 ## Interpretation of Results
 
 ### Key Output Variables
@@ -258,122 +203,23 @@ The model generates several output files:
 
 3. **Δ'¹⁷O Signatures (per meg)**:
    - Diagnostic of kinetic vs. equilibrium fractionation
-   - Positive values indicate kinetic effects
+   - Modified values indicate kinetic effects
    - Useful for process identification
-
-### Physical Interpretation
-
-- **Initial Phase**: Rapid evaporation with steep isotope gradients
-- **Transition Phase**: Decreasing rates as surface water becomes enriched
-- **Steady State**: Minimal evaporation, atmospheric equilibrium
-
-### Troubleshooting Common Issues
-
-1. **Mass Balance Errors**:
-   - Check time step stability (automatically calculated)
-   - Verify boundary condition consistency
-   - Monitor numerical stability warnings
-
-2. **Unrealistic Isotope Values**:
-   - Verify atmospheric isotope inputs
-   - Check fractionation factor calculations
-   - Ensure reasonable temperature ranges
-
-3. **Performance Issues**:
-   - Use lookup tables (run `generate_lookup_tables.py`)
-   - Reduce output frequency for long simulations
-   - Consider parallel processing for batch runs
-
-## Advanced Usage
-
-### Batch Processing
-
-For multiple simulations or parameter sensitivity analysis:
-
-```python
-import itertools
-from soil_model import SoilEvaporationModel
-
-# Parameter ranges
-porosities = [0.3, 0.4, 0.5]
-temperatures = [20, 25, 30]
-
-# Run parameter sweep
-for porosity, temp in itertools.product(porosities, temperatures):
-    config = load_config('base_config.yaml')
-    config.soil.total_porosity = porosity
-    config.atmospheric.mean_air_temperature = temp
-    
-    model = SoilEvaporationModel(config)
-    model.setup_model()
-    results = model.run_simulation()
-    
-    # Save results with parameter information
-    output_name = f"results_por{porosity}_temp{temp}.csv"
-    # Process and save results...
-```
-
-### Custom Boundary Conditions
-
-Implement time-varying atmospheric conditions:
-
-```python
-# Example: Diurnal temperature cycle
-def custom_temperature(time_hours):
-    """Custom temperature function with diurnal cycle."""
-    daily_mean = 25.0  # °C
-    amplitude = 10.0   # °C
-    return daily_mean + amplitude * np.sin(2 * np.pi * time_hours / 24)
-
-# Apply during simulation setup
-config.atmospheric.use_custom_forcing = True
-config.atmospheric.temperature_function = custom_temperature
-```
-
-## Scientific Applications
-
-### Research Applications
-
-1. **Paleoclimate Reconstruction**:
-   - Soil carbonate isotope systematics
-   - Evaporation vs. precipitation signals
-   - Temperature proxy calibration
-
-2. **Hydrology Studies**:
-   - Soil-atmosphere water exchange
-   - Evapotranspiration partitioning
-   - Water balance quantification
-
-3. **Laboratory Calibration**:
-   - Experimental design guidance
-   - Process understanding
-   - Method validation
-
-### Educational Use
-
-- Graduate coursework in isotope geochemistry
-- Demonstration of physical processes
-- Numerical modeling training
-- Research skill development
 
 ## Model Validation
 
 The model has been validated against:
 
 1. **Laboratory Experiments**:
-   - Controlled evaporation studies
+   - Controlled evaporation studies for soil with known properties
    - Known temperature and humidity conditions
+   - Known initial isotope values
    - Measured isotope evolution
 
 2. **Field Observations**:
    - Natural soil profiles
-   - Meteorological station data
-   - Long-term monitoring sites
-
-3. **Analytical Solutions**:
-   - Simplified cases with known solutions
-   - Mass balance verification
-   - Limiting behavior checks
+   - Meteorological reanalysis data
+   - Long-term monitoring sites with soil pits
 
 ## License
 
@@ -383,11 +229,10 @@ This software is distributed under the MIT License. See `LICENSE` file for full 
 
 ### Reporting Issues
 
-Please report bugs, feature requests, or questions by:
+Please report bugs, feature requests, or questions to Matt Rybecky:
 
-1. **GitHub Issues**: Create an issue with detailed description
-2. **Email Contact**: Reach out to the development team
-3. **Documentation**: Check this README and code comments first
+**Email Contact**: mrybecky@unm.edu
+
 
 ### Contributing
 
@@ -397,27 +242,6 @@ Contributions are welcome! Please:
 2. Create a feature branch
 3. Add tests for new functionality
 4. Submit a pull request with clear description
-
-### Development Setup
-
-For contributors:
-
-```bash
-# Clone repository
-git clone <repository-url>
-cd Soil_Full_init
-
-# Install development dependencies
-pip install -r requirements.txt
-pip install pytest  # For testing
-
-# Run tests
-pytest tests/
-
-# Generate documentation
-python generate_lookup_tables.py
-python -m doctest soil_model.py
-```
 
 ## Acknowledgments
 

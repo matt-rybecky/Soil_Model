@@ -1,0 +1,137 @@
+{
+  "metadata": {
+    "fit_id": "7e4aa8685c43",
+    "timestamp": "2025-11-13T14:34:20.584021",
+    "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+    "description": "Successful fit: relative_humidity, porosity (residual: 1.79e+01)",
+    "tags": [
+      "successful",
+      "few_parameters"
+    ]
+  },
+  "configuration": {
+    "fitting_config": {
+      "bounds_D_prime_17O_rain": [
+        0.0,
+        100.0
+      ],
+      "bounds_D_prime_17O_vapor": [
+        -10.0,
+        50.0
+      ],
+      "bounds_d18O_rain": [
+        -25.0,
+        -5.0
+      ],
+      "bounds_d18O_vapor": [
+        -20.0,
+        0.0
+      ],
+      "bounds_porosity": [
+        0.29,
+        0.46
+      ],
+      "bounds_relative_humidity": [
+        2.0,
+        25.0
+      ],
+      "bounds_temperature": [
+        15.0,
+        35.0
+      ],
+      "bounds_tortuosity": [
+        0.3,
+        0.9
+      ],
+      "bounds_wind_speed": [
+        0.1,
+        10.0
+      ],
+      "confidence_level": 0.95,
+      "convergence_window": 50,
+      "enable_uncertainty_analysis": true,
+      "fit_D_prime_17O_rain": false,
+      "fit_D_prime_17O_vapor": false,
+      "fit_d18O_rain": false,
+      "fit_d18O_vapor": false,
+      "fit_porosity": true,
+      "fit_relative_humidity": true,
+      "fit_temperature": false,
+      "fit_tortuosity": false,
+      "fit_wind_speed": false,
+      "max_iterations": 2,
+      "n_workers": 12,
+      "population_size": 12,
+      "residual_weights": {
+        "d18O": 1.8679504487865788,
+        "D17O": 0.13204955121342138
+      },
+      "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+      "target_day": null,
+      "tolerance": 1e-06,
+      "uncertainty_method": "latin_hypercube",
+      "uncertainty_samples": 10
+    },
+    "model_config_summary": {
+      "error": "Failed to extract config summary: 'ModelConfiguration' object has no attribute 'simulation'"
+    },
+    "active_parameters": [
+      "relative_humidity",
+      "porosity"
+    ]
+  },
+  "results": {
+    "optimization_success": true,
+    "best_fit_params": {
+      "relative_humidity": 9.071778005688337,
+      "porosity": 0.432303438419515
+    },
+    "best_fit_residual": 17.9060175252065,
+    "n_evaluations": 3,
+    "optimization_time": 316.01189494132996,
+    "parameter_uncertainties": {
+      "relative_humidity": [
+        4.457740899849904,
+        22.558159411977954
+      ],
+      "porosity": [
+        0.29935575837080586,
+        0.44650940977321535
+      ]
+    },
+    "sensitivity_indices": {
+      "relative_humidity": 0.7474869892983319,
+      "porosity": 0.7955003954518537
+    },
+    "prediction_bands_available": true
+  },
+  "evaluation_history": [
+    {
+      "evaluation_id": "9f64c138_135850_863",
+      "parameters": {
+        "relative_humidity": 9.071778005688337,
+        "porosity": 0.432303428419515
+      },
+      "residual": 17.906021050511836,
+      "is_best": "True"
+    },
+    {
+      "evaluation_id": "9f64c138_421431_868",
+      "parameters": {
+        "relative_humidity": 9.071778015688338,
+        "porosity": 0.432303428419515
+      },
+      "residual": 17.90602105167819,
+      "is_best": "False"
+    },
+    {
+      "evaluation_id": "9f64c138_703201_692",
+      "parameters": {
+        "relative_humidity": 9.071778005688337,
+        "porosity": 0.432303438419515
+      },
+      "residual": 17.9060175252065,
+      "is_best": "True"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, filedialog, messagebox
 from typing import Dict, Any, Optional, List, Tuple, Union
 from pathlib import Path
 from functools import wraps
@@ -48,8 +48,8 @@ class PlotStyle:
     LEGEND_SIZE = 10
     
     # Figure settings
-    DPI = 100
-    FIGURE_SIZE = (10, 6)  # Reduced from (12, 8) to prevent cutoff
+    DPI = 80  # Low DPI for compact GUI display
+    FIGURE_SIZE = (6, 4)  # Compact size for side-by-side layout
     
     # Heatmap settings
     HEATMAP_COLORMAP = 'viridis'
@@ -252,144 +252,6 @@ class SoilEvaporationPlotter:
         
         return True
     
-    @plot_error_handler
-    def create_time_series_plot(self, model_data: Dict[str, Any]) -> bool:
-        """
-        Create time series plot for surface evolution.
-        
-        Args:
-            model_data: Model results dictionary
-            
-        Returns:
-            True if plot created successfully, False otherwise
-        """
-        results = model_data.get('results', {})
-        
-        # Validate required data
-        required_keys = ['water_content', 'd18O', 'delta_prime', 'times_days']
-        is_valid, error_msg = validate_plot_data(results, required_keys)
-        if not is_valid:
-            self._show_error_plot(error_msg)
-            return False
-        
-        # Extract data
-        water_content = np.array(results['water_content'])
-        d18O = np.array(results['d18O'])
-        delta_prime = np.array(results['delta_prime'])
-        times = np.array(results['times_days'])
-        
-        # Surface values (first depth index)
-        surface_data = [
-            (water_content[:, 0], 'Water Content\n(cm³/cm³)'),
-            (d18O[:, 0], 'δ¹⁸O (‰)'),
-            (delta_prime[:, 0], "Δ'¹⁷O\n(per meg)")
-        ]
-        
-        # Create subplots
-        for i, (data, ylabel) in enumerate(surface_data):
-            ax = self.figure.add_subplot(3, 1, i + 1)
-            
-            # Professional black and white styling
-            line_style = PlotStyle.get_line_style(i)
-            ax.plot(times, data, **line_style)
-            
-            ax.set_ylabel(ylabel, fontsize=PlotStyle.LABEL_SIZE)
-            ax.grid(True, alpha=0.3, color=PlotStyle.LIGHT_GRAY)
-            
-            if i == 0:
-                ax.set_title('Surface Evolution Over Time', fontsize=PlotStyle.TITLE_SIZE)
-            if i == len(surface_data) - 1:
-                ax.set_xlabel('Time (days)', fontsize=PlotStyle.LABEL_SIZE)
-        
-        self.figure.tight_layout(pad=2.5)  # Increased padding to prevent cutoff
-        self.figure.subplots_adjust(bottom=0.15, top=0.90, left=0.12, right=0.95)  # Extra margin control
-        
-        self.current_plot_type = "time_series"
-        self.current_data = model_data
-        
-        return True
-    
-    
-    
-    @plot_error_handler
-    def create_isotope_evolution_plot(self, model_data: Dict[str, Any]) -> bool:
-        """
-        Create isotope evolution plot showing d18O vs delta_prime.
-        
-        Args:
-            model_data: Model results dictionary
-            
-        Returns:
-            True if plot created successfully, False otherwise
-        """
-        results = model_data.get('results', {})
-        
-        # Validate required data
-        required_keys = ['d18O', 'delta_prime', 'times_days']
-        is_valid, error_msg = validate_plot_data(results, required_keys)
-        if not is_valid:
-            self._show_error_plot(error_msg)
-            return False
-        
-        d18O = np.array(results['d18O'])
-        delta_prime = np.array(results['delta_prime'])
-        times = np.array(results['times_days'])
-        
-        # Create plot
-        ax = self.figure.add_subplot(111)
-        
-        # Surface values evolution
-        surface_d18O = d18O[:, 0]
-        surface_delta_prime = delta_prime[:, 0]
-        
-        # Professional black and white styling
-        # Scatter plot with viridis colormap for time progression
-        scatter = ax.scatter(surface_d18O, surface_delta_prime, 
-                           c=times, cmap=PlotStyle.HEATMAP_COLORMAP, 
-                           s=30, alpha=0.8, edgecolors='black', linewidths=0.5)
-        
-        # Add connecting line
-        ax.plot(surface_d18O, surface_delta_prime, 
-               color=PlotStyle.BLACK, alpha=0.3, linewidth=1, zorder=1)
-        
-        # Mark start and end points with hollow markers
-        start_marker = PlotStyle.get_marker_style(0)
-        end_marker = PlotStyle.get_marker_style(1)
-        
-        ax.plot(surface_d18O[0], surface_delta_prime[0], 
-               label='Start', linestyle='None',
-               marker=start_marker['marker'],
-               markerfacecolor=start_marker['facecolor'],
-               markeredgecolor=start_marker['edgecolor'],
-               markersize=8,
-               markeredgewidth=start_marker['markeredgewidth'],
-               zorder=3)
-        ax.plot(surface_d18O[-1], surface_delta_prime[-1], 
-               label='End', linestyle='None',
-               marker=end_marker['marker'],
-               markerfacecolor=end_marker['facecolor'],
-               markeredgecolor=end_marker['edgecolor'],
-               markersize=8,
-               markeredgewidth=end_marker['markeredgewidth'],
-               zorder=3)
-        
-        ax.set_xlabel('δ¹⁸O (‰)', fontsize=PlotStyle.LABEL_SIZE)
-        ax.set_ylabel("Δ'¹⁷O (per meg)", fontsize=PlotStyle.LABEL_SIZE)
-        ax.set_title('Surface Isotope Evolution Path', fontsize=PlotStyle.TITLE_SIZE)
-        ax.grid(True, alpha=0.3, color=PlotStyle.LIGHT_GRAY)
-        ax.legend(fontsize=PlotStyle.LEGEND_SIZE)
-        
-        # Add colorbar
-        cbar = self.figure.colorbar(scatter, ax=ax)
-        cbar.set_label('Time (days)', fontsize=PlotStyle.LABEL_SIZE)
-        
-        self.figure.tight_layout(pad=2.5)  # Increased padding to prevent cutoff
-        self.figure.subplots_adjust(bottom=0.15, top=0.90, left=0.12, right=0.95)  # Extra margin control
-        
-        self.current_plot_type = "isotope_evolution"
-        self.current_data = model_data
-        
-        return True
     
     def _show_error_plot(self, error_message: str):
         """
@@ -434,89 +296,138 @@ class SoilEvaporationPlotter:
     @plot_error_handler
     def create_mass_balance_plot(self, model_data: Dict[str, Any]) -> bool:
         """
-        Create mass balance tracking plot showing mass changes over time.
-        
-        Shows time series of cumulative mass tracking:
-        actual mass lost from the soil column.
-        
-        Args:
-            model_data: Model results dictionary with standardized format
-            
-        Returns:
-            True if plot created successfully, False otherwise
+        Create mass balance verification plot comparing evaporation methods.
         """
-        results = model_data.get('results', {})
-        
-        # Check for mass balance data
-        if 'mass_balance_data' not in results:
-            self._show_error_plot("No mass balance data available")
+        try:
+            results = model_data.get('results', {})
+            
+            # Check for required data
+            if 'mass_balance_data' not in results or 'flux_tracking_data' not in results:
+                self._show_error_plot("Missing mass balance or flux tracking data")
+                return False
+            
+            # Extract data directly
+            mb_data = results['mass_balance_data']
+            flux_data = results['flux_tracking_data']
+            
+            mb_times = np.array(mb_data['times'])
+            mb_evap = np.array(mb_data['evaporation_mm'])
+            flux_times = np.array(flux_data['times'])  
+            flux_evap = np.array(flux_data['cumulative_flux_evap_mm'])
+            
+            if len(mb_times) < 2:
+                self._show_error_plot("Insufficient data for plotting")
+                return False
+            
+            # Clear figure and create plot
+            self.figure.clear()
+            ax = self.figure.add_subplot(111)
+            
+            # Plot both time series in black with different line styles
+            line1 = ax.plot(mb_times, mb_evap, 'k-', linewidth=2, label='Mass Balance Method')
+            line2 = ax.plot(flux_times, flux_evap, 'k--', linewidth=2, label='Flux Integration Method')
+            
+            # Calculate difference
+            if len(flux_times) > 1:
+                flux_interp = np.interp(mb_times, flux_times, flux_evap)
+                error = np.abs(mb_evap - flux_interp)
+                
+                # Add secondary axis for error
+                ax2 = ax.twinx()
+                line3 = ax2.plot(mb_times, error, 'k:', linewidth=1.5, alpha=0.7, label='Absolute Error')
+                ax2.set_ylabel('Error (mm)', color='black')
+                ax2.tick_params(axis='y', labelcolor='black')
+                
+                # Set error axis scale to double the max error range
+                max_error = np.max(error) if len(error) > 0 else 1.0
+                ax2.set_ylim(0, max_error * 2)
+                
+                # Align zero points on both y-axes
+                ax.set_ylim(bottom=0)  # Ensure main axis starts at 0
+                
+                # Combine all legends into one on the bottom right
+                lines = line1 + line2 + line3
+                labels = [l.get_label() for l in lines]
+                ax.legend(lines, labels, loc='lower right')
+            else:
+                # If no error data, just show the main lines
+                ax.legend(loc='lower right')
+            
+            # Format main plot
+            ax.set_xlabel('Time (days)')
+            ax.set_ylabel('Cumulative Evaporation (mm)')
+            ax.set_title('Mass Balance vs Flux Integration Comparison')
+            ax.grid(True, alpha=0.3)
+            
+            # Add summary text
+            verification = results.get('evaporation_verification', {})
+            if verification:
+                final_mb = verification.get('mass_balance_evap_mm', mb_evap[-1])
+                final_flux = verification.get('flux_integration_evap_mm', flux_evap[-1])
+                rel_error = verification.get('relative_difference_percent', 0)
+                
+                summary = f"Final: MB={final_mb:.3f}mm, Flux={final_flux:.3f}mm\nError={rel_error:.1f}%"
+                ax.text(0.02, 0.98, summary, transform=ax.transAxes, 
+                       verticalalignment='top', fontsize=10,
+                       bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
+            
+            self.figure.tight_layout()
+            return True
+            
+        except Exception as e:
+            print(f"Error creating mass balance plot: {e}")
+            self._show_error_plot(f"Plot creation failed: {str(e)}")
             return False
+    
+    def _create_legacy_mass_balance_plot(self, results: Dict[str, Any]) -> bool:
+        """
+        Create simple mass balance plot for data without flux tracking.
         
+        Fallback for older saved data that doesn't include flux_tracking_data.
+        """
         mb_data = results['mass_balance_data']
         
-        # Validate required mass balance data  
-        required_keys = ['times', 'total_mass', 'mass_lost', 'evaporation_mm']
+        # Validate mass balance data  
+        required_keys = ['times', 'evaporation_mm']
         missing_keys = [key for key in required_keys if key not in mb_data]
         if missing_keys:
             self._show_error_plot(f"Missing mass balance data: {missing_keys}")
             return False
         
-        # Extract mass balance data
+        # Extract data
         times = np.array(mb_data['times'])
-        total_mass = np.array(mb_data['total_mass'])          # Current total mass in soil
-        mass_lost = np.array(mb_data['mass_lost'])            # Cumulative mass lost (evaporated)
-        evaporation_mm = np.array(mb_data['evaporation_mm'])  # Evaporation in mm equivalent
+        evaporation_mm = np.array(mb_data['evaporation_mm'])
         
         if len(times) < 2:
             self._show_error_plot("Insufficient mass balance data")
             return False
         
-        # Calculate instantaneous evaporation rate (mm/day)
-        dt = np.diff(times)
-        dt[dt == 0] = 1e-10  # Avoid division by zero
+        # Create simple plot
+        ax = self.figure.add_subplot(1, 1, 1)
         
-        evap_rate = np.zeros_like(times)
-        if len(times) > 1:
-            evap_rate[1:] = np.diff(evaporation_mm) / dt  # mm/day
+        # Plot mass balance evaporation only
+        mb_style = PlotStyle.get_line_style(0)
+        ax.plot(times, evaporation_mm, label='Mass Balance Method', 
+                linewidth=2.5, **mb_style)
         
-        # Create subplots
-        ax1 = self.figure.add_subplot(2, 1, 1)
-        ax2 = self.figure.add_subplot(2, 1, 2)
+        # Format plot
+        ax.set_ylabel('Cumulative Evaporation (mm)', fontsize=PlotStyle.LABEL_SIZE)
+        ax.set_xlabel('Time (days)', fontsize=PlotStyle.LABEL_SIZE)
+        ax.set_title('Mass Balance Evaporation (Legacy Data)', fontsize=PlotStyle.TITLE_SIZE)
+        ax.grid(True, alpha=0.3, color=PlotStyle.LIGHT_GRAY)
+        ax.legend(loc='lower right', fontsize=PlotStyle.LEGEND_SIZE)
         
-        # Plot total mass remaining in soil
-        mass_style = PlotStyle.get_line_style(0)
-        evap_style = PlotStyle.get_line_style(1)
-        
-        ax1.plot(times, total_mass, label='Total Mass in Soil', **mass_style)
-        ax1.set_ylabel('Total Mass (mol)', fontsize=PlotStyle.LABEL_SIZE)
-        ax1.set_title('Soil Water Mass Evolution', fontsize=PlotStyle.TITLE_SIZE)
-        ax1.grid(True, alpha=0.3, color=PlotStyle.LIGHT_GRAY)
-        ax1.legend(fontsize=PlotStyle.LEGEND_SIZE)
-        
-        # Plot evaporation 
-        ax2.plot(times, evaporation_mm, label='Cumulative Evaporation', **evap_style)
-        ax2.set_ylabel('Cumulative Evaporation (mm)', fontsize=PlotStyle.LABEL_SIZE)
-        ax2.set_xlabel('Time (days)', fontsize=PlotStyle.LABEL_SIZE)
-        ax2.set_title('Total Evaporation from Mass Balance', fontsize=PlotStyle.TITLE_SIZE)
-        ax2.grid(True, alpha=0.3, color=PlotStyle.LIGHT_GRAY)
-        ax2.legend(fontsize=PlotStyle.LEGEND_SIZE)
-        
-        # Add summary text
+        # Add summary
         if len(times) > 0:
             final_evap = evaporation_mm[-1]
-            max_rate = np.max(evap_rate) if len(evap_rate) > 0 else 0
+            summary_text = f"Total Evaporation: {final_evap:.3f} mm\n(No flux verification available)"
             
-            # Add summary text box
-            summary_text = f"Total Evaporation: {final_evap:.2f} mm\nMax Rate: {max_rate:.3f} mm/day"
-            ax2.text(0.02, 0.98, summary_text, transform=ax2.transAxes, 
-                    fontsize=PlotStyle.LEGEND_SIZE, verticalalignment='top',
-                    bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
+            ax.text(0.02, 0.98, summary_text, transform=ax.transAxes, 
+                   fontsize=PlotStyle.LEGEND_SIZE, verticalalignment='top',
+                   bbox=dict(boxstyle='round', facecolor='white', alpha=0.9))
         
-        self.figure.tight_layout(pad=2.5)  # Increased padding to prevent cutoff
-        self.figure.subplots_adjust(bottom=0.15, top=0.90, left=0.12, right=0.95)  # Extra margin control
-        
-        self.current_plot_type = "mass_balance"
-        self.current_data = model_data
+        self.figure.tight_layout(pad=2.5)
+        self.figure.subplots_adjust(bottom=0.15, top=0.90, left=0.12, right=0.95)
         
         return True
     
@@ -641,6 +552,18 @@ class SoilEvaporationPlotter:
                 'label': "Δ'¹⁷O (per meg)",
                 'units': 'per meg',
                 'precision': 3
+            },
+            'mass_change_rate': {
+                'title': 'Mass Change Rate by Node',
+                'label': 'Mass Change Rate (mm/day)',
+                'units': 'mm/day',
+                'precision': 6
+            },
+            'vapor_saturation': {
+                'title': 'Vapor Saturation by Node',
+                'label': 'Vapor Saturation Ratio',
+                'units': 'dimensionless',
+                'precision': 3
             }
         }
         
@@ -669,8 +592,14 @@ class SoilEvaporationPlotter:
         T, D = np.meshgrid(times_days, depth_nodes)
         data_T = data.T  # (depths x times)
         
-        # Create heatmap with viridis colormap
-        im = ax.pcolormesh(T, D, data_T, shading='auto', cmap=PlotStyle.HEATMAP_COLORMAP)
+        # Use viridis colormap for all heatmaps for consistency
+        if data_type == 'vapor_saturation':
+            # Fixed range for saturation ratio
+            vmin, vmax = 0.0, 1.0
+            im = ax.pcolormesh(T, D, data_T, shading='auto', cmap='viridis', vmin=vmin, vmax=vmax)
+        else:
+            # Use viridis for all other variables
+            im = ax.pcolormesh(T, D, data_T, shading='auto', cmap='viridis')
         
         # Professional formatting
         ax.set_xlabel('Time (days)', fontsize=PlotStyle.LABEL_SIZE)
@@ -697,7 +626,7 @@ class SoilEvaporationPlotter:
                          f'Final: {final_values:.{precision}f} | '
                          f'Change: {change:+.{precision}f} {config["units"]}')
         
-        add_statistics_box(ax, stats_text)
+        add_statistics_box(ax, stats_text, position='bottom')
         
         self.figure.tight_layout(pad=2.5)  # Increased padding to prevent cutoff
         self.figure.subplots_adjust(bottom=0.15, top=0.90, left=0.12, right=0.95)  # Extra margin control
@@ -719,6 +648,14 @@ class SoilEvaporationPlotter:
     def create_temperature_evolution_heatmap(self, model_data: Dict[str, Any]) -> bool:
         """Create temperature evolution heatmap."""
         return self.create_evolution_heatmap(model_data, 'temperature')
+    
+    def create_mass_change_rate_heatmap(self, model_data: Dict[str, Any]) -> bool:
+        """Create mass change rate heatmap for debugging mass balance discrepancies."""
+        return self.create_evolution_heatmap(model_data, 'mass_change_rate')
+    
+    def create_vapor_saturation_heatmap(self, model_data: Dict[str, Any]) -> bool:
+        """Create vapor saturation heatmap to show saturated vs unsaturated zones."""
+        return self.create_evolution_heatmap(model_data, 'vapor_saturation')
 
     @plot_error_handler
     def create_single_variable_depth_plot(self, model_data: Dict[str, Any], variable_name: str, 
@@ -787,7 +724,7 @@ class SoilEvaporationPlotter:
     @plot_error_handler
     def create_multi_run_comparison_plot(self, runs_data: List[Dict[str, Any]], run_labels: List[str], 
                                        variable_name: str, ylabel: str, units: str, 
-                                       overlay_data=None) -> bool:
+                                       overlay_data=None, plot_type: str = None) -> bool:
         """
         Create comparison plot for multiple model runs with optional overlay data.
         
@@ -836,8 +773,7 @@ class SoilEvaporationPlotter:
                     ax.plot(plot_data, depth,
                            color=line_style['color'],
                            linestyle=line_style['linestyle'],
-                           linewidth=line_style['linewidth'],
-                           label=label)
+                           linewidth=line_style['linewidth'])
                 else:
                     # Include markers when no overlay
                     marker_style = PlotStyle.get_marker_style(i)
@@ -849,8 +785,7 @@ class SoilEvaporationPlotter:
                            markerfacecolor=marker_style['facecolor'],
                            markeredgecolor=marker_style['edgecolor'],
                            markersize=marker_style['markersize'],
-                           markeredgewidth=marker_style['markeredgewidth'],
-                           label=label)
+                           markeredgewidth=marker_style['markeredgewidth'])
         
         # Add overlay data if provided
         if overlay_data is not None:
@@ -864,9 +799,15 @@ class SoilEvaporationPlotter:
         
         setup_depth_plot_styling(ax, xlabel, "Depth (cm)", title)
         
-        # Add legend
-        ax.legend(frameon=True, fancybox=False, shadow=False, 
-                 framealpha=1.0, edgecolor='black', fontsize='small')
+        # Collect line style info for each run
+        line_styles_info = []
+        for i in range(len(run_labels)):
+            line_style = PlotStyle.get_line_style(i)
+            marker_style = PlotStyle.get_marker_style(i) if overlay_data is None else None
+            line_styles_info.append((line_style, marker_style))
+        
+        # Add positioned text labels including overlay data info
+        self._add_positioned_run_labels(ax, run_labels, plot_type, line_styles_info, overlay_data)
         
         self.figure.tight_layout(pad=2.5)  # Increased padding to prevent cutoff
         self.figure.subplots_adjust(bottom=0.15, top=0.90, left=0.12, right=0.95)  # Extra margin control
@@ -875,6 +816,118 @@ class SoilEvaporationPlotter:
         self.current_data = {'runs_data': runs_data, 'overlay_data': overlay_data}
         
         return True
+    
+    def _add_positioned_run_labels(self, ax, run_labels: List[str], plot_type: str, line_styles_info: List = None, overlay_data=None):
+        """Add run labels in specific corners based on plot type with line style indicators."""
+        if not run_labels or not plot_type:
+            return
+        
+        # Define corner positions based on plot type
+        corner_positions = {
+            "δ¹⁸O vs Depth": "bottom right",
+            "Δ'¹⁷O vs Depth": "bottom left", 
+            "Water Content vs Depth": "bottom left",
+            "Temperature vs Depth": "bottom right"
+        }
+        
+        position = corner_positions.get(plot_type, "bottom right")
+        
+        # Set text position parameters based on corner
+        if position == "bottom right":
+            x_pos, y_pos = 0.98, 0.02
+            ha, va = 'right', 'bottom'
+        elif position == "bottom left":
+            x_pos, y_pos = 0.02, 0.02
+            ha, va = 'left', 'bottom'
+        elif position == "top right":
+            x_pos, y_pos = 0.98, 0.98
+            ha, va = 'right', 'top'
+        else:  # top left
+            x_pos, y_pos = 0.02, 0.98
+            ha, va = 'left', 'top'
+        
+        # Format each run label across 3 lines with line style indicators
+        formatted_labels = []
+        for i, label in enumerate(run_labels):
+            # Get line style info for this run
+            line_indicator = ""
+            if line_styles_info and i < len(line_styles_info):
+                line_style, marker_style = line_styles_info[i]
+                
+                # Create more prominent line style indicator
+                linestyle_symbol = {
+                    '-': '━━━━━━',      # Solid line - longer and thicker
+                    '--': '━━ ━━ ━━',  # Dashed line - clear dashes
+                    '-.': '━━ ▪ ━━ ▪', # Dash-dot line - clear pattern
+                    ':': '▪ ▪ ▪ ▪ ▪ ▪' # Dotted line - clear dots
+                }.get(line_style.get('linestyle', '-'), '━━━━━━')
+                
+                # Add larger, more prominent marker symbol if present
+                marker_symbol = ""
+                if marker_style:
+                    marker_map = {
+                        'o': ' ⬤', 's': ' ⬛', '^': ' ▲', 'v': ' ▼', 
+                        'D': ' ♦', 'P': ' ★', 'X': ' ✖', '+': ' ✚',
+                        'h': ' ⬢', '*': ' ✦', 'p': ' ⬟', '<': ' ◀', '>': ' ▶'
+                    }
+                    marker_symbol = marker_map.get(marker_style.get('marker', ''), ' ⬤')
+                
+                line_indicator = f"[{linestyle_symbol}{marker_symbol}] "
+            
+            # Split the label into parts
+            parts = label.split(' | ')
+            if len(parts) >= 7:  # Simplified format: Run#, duration, forcing, atm, isotope, wind, soil
+                line1 = f"{line_indicator}{parts[0]} | {parts[1]} | {parts[2]}"  # Line indicator + Run #X | duration | forcing type
+                line2 = f"{parts[3]} | {parts[4]}"  # atmospheric | isotope info
+                line3 = f"{parts[5]} | {parts[6]}"  # wind/surface | soil props (no grid info)
+                formatted_labels.append(f"{line1}\n{line2}\n{line3}")
+            else:
+                # Fallback for incomplete labels
+                formatted_labels.append(f"{line_indicator}{label}")
+        
+        # Join all runs with double line breaks for separation
+        label_text = '\n\n'.join(formatted_labels)
+        
+        # Add overlay data information if present
+        if overlay_data:
+            overlay_markers = ['o', 's', '^', 'D', 'v', '<', '>', 'p', 'h', '*']
+            # Map matplotlib markers to Unicode symbols for text display
+            marker_symbols = {
+                'o': '○',    # Circle
+                's': '□',    # Square
+                '^': '△',    # Triangle up
+                'D': '◇',    # Diamond
+                'v': '▽',    # Triangle down
+                '<': '◁',    # Triangle left
+                '>': '▷',    # Triangle right
+                'p': '⬟',    # Pentagon
+                'h': '⬢',    # Hexagon
+                '*': '✦'     # Star
+            }
+            overlay_lines = []
+            
+            # Process overlay data to get filenames
+            if isinstance(overlay_data, list):
+                datasets = overlay_data
+            else:
+                datasets = [{'filename': 'Data', 'data': overlay_data}]
+            
+            for i, dataset in enumerate(datasets):
+                filename = dataset.get('filename', f'Dataset {i+1}') if isinstance(dataset, dict) else f'Dataset {i+1}'
+                marker = overlay_markers[i % len(overlay_markers)]
+                # Use corresponding Unicode symbol for the marker
+                marker_symbol = marker_symbols.get(marker, '○')
+                overlay_lines.append(f"[{marker_symbol}] {filename}")
+            
+            # Add separator and overlay data section
+            if overlay_lines:
+                label_text += "\n\n" + "DATA FILES:\n" + '\n'.join(overlay_lines)
+        
+        # Add text with background box for readability
+        ax.text(x_pos, y_pos, label_text, transform=ax.transAxes,
+                fontsize=8, ha=ha, va=va,
+                bbox=dict(boxstyle="round,pad=0.3", facecolor='white', 
+                         edgecolor='gray', alpha=0.9))
     
     def _plot_overlay_data(self, ax, overlay_data, variable_name, model_depth):
         """Plot experimental overlay data with color styling for multiple datasets."""
@@ -885,8 +938,8 @@ class SoilEvaporationPlotter:
             if not overlay_data:
                 return
             
-            # Define colors for overlay data (different from black/white model data)
-            overlay_colors = ['red', 'blue', 'green', 'orange', 'purple', 'brown', 'pink', 'gray', 'olive', 'cyan']
+            # Define hollow markers for overlay data (black and white professional styling)
+            overlay_markers = ['o', 's', '^', 'D', 'v', '<', '>', 'p', 'h', '*']
             
             # If overlay_data is a list of dataset dictionaries
             if isinstance(overlay_data, list):
@@ -925,22 +978,51 @@ class SoilEvaporationPlotter:
                 overlay_depth = data['depth'].values
                 overlay_values = data[overlay_variable_name].values
                 
-                # Use different color for each dataset
-                color = overlay_colors[i % len(overlay_colors)]
+                # Use different hollow marker for each dataset
+                marker = overlay_markers[i % len(overlay_markers)]
                 
-                # Plot with colored markers only (no connecting lines)
+                # Plot with transparent markers only (no connecting lines)
                 ax.scatter(overlay_values, overlay_depth,
-                          color=color,
+                          facecolors='none',   # Transparent (see-through)
+                          edgecolors='black',  # Black outline
                           s=60,  # Larger marker size (s is area, so 60 is quite large)
-                          marker='o',
-                          edgecolors='white',
+                          marker=marker,
                           linewidth=1.5,
                           label=f'{filename}',
-                          alpha=0.9,
+                          alpha=1.0,
                           zorder=10)  # Ensure overlay points are on top
                    
         except Exception as e:
             print(f"Warning: Could not plot overlay data: {e}")
+
+
+class HighDPINavigationToolbar(NavigationToolbar2Tk):
+    """Custom navigation toolbar that saves plots at high DPI."""
+    
+    def save_figure(self, *args):
+        """Override save to use high DPI (300) instead of figure's display DPI."""
+        filetypes = self.canvas.get_supported_filetypes().copy()
+        default_filetype = self.canvas.get_default_filetype()
+        
+        # Sort by extension for consistent dialog
+        sorted_filetypes = sorted(filetypes.items())
+        tk_filetypes = [(desc, f'*.{ext}') for ext, desc in sorted_filetypes]
+        
+        # Show save dialog
+        filename = filedialog.asksaveasfilename(
+            parent=self.canvas.get_tk_widget().master,
+            title='Save plot as...',
+            filetypes=tk_filetypes,
+            defaultextension=f'.{default_filetype}'
+        )
+        
+        if filename:
+            try:
+                # Save at high DPI (300) regardless of figure's display DPI
+                self.canvas.figure.savefig(filename, dpi=300, bbox_inches='tight', 
+                                         facecolor='white', edgecolor='none')
+            except Exception as e:
+                messagebox.showerror("Save Error", f"Failed to save plot:\n{str(e)}")
 
 
 class PlotCanvas:
@@ -961,30 +1043,251 @@ class PlotCanvas:
         self.canvas = FigureCanvasTkAgg(figure, parent)
         self.canvas_widget = self.canvas.get_tk_widget()
         
-        # Create navigation toolbar
-        self.toolbar = NavigationToolbar2Tk(self.canvas, parent)
+        # Create custom navigation toolbar that saves at high DPI
+        self.toolbar = HighDPINavigationToolbar(self.canvas, parent)
         self.toolbar.update()
+        
+        # Clear any automatic geometry management from toolbar
+        try:
+            self.toolbar.pack_forget()
+        except tk.TclError:
+            pass
+        
+        # Track which geometry manager we're using
+        self._geometry_manager = None
     
     def pack(self, **kwargs):
         """Pack canvas and toolbar."""
+        if self._geometry_manager == 'grid':
+            self._clear_grid()
+        self._geometry_manager = 'pack'
         self.toolbar.pack(side=tk.BOTTOM, fill=tk.X)
         self.canvas_widget.pack(fill=tk.BOTH, expand=True, **kwargs)
     
     def grid(self, row: int, column: int = 0, **kwargs):
-        """Grid canvas and toolbar."""
+        """Grid canvas and toolbar with toolbar at bottom."""
+        if self._geometry_manager == 'pack':
+            self._clear_pack()
+        self._geometry_manager = 'grid'
+        
         # Remove sticky from kwargs to avoid conflicts
         kwargs.pop('sticky', None)
-        self.toolbar.grid(row=row, column=column, sticky="ew", **kwargs)
-        self.canvas_widget.grid(row=row+1, column=column, 
+        
+        # Clear any existing geometry managers on toolbar first
+        try:
+            self.toolbar.pack_forget()
+        except tk.TclError:
+            pass
+        
+        # Configure parent grid weights to give canvas most of the space
+        self.parent.rowconfigure(row, weight=1)      # Canvas gets most space
+        self.parent.rowconfigure(row+1, weight=0)    # Toolbar gets minimal space
+        
+        # Canvas on top, toolbar on bottom
+        self.canvas_widget.grid(row=row, column=column, 
                                sticky="nsew", **kwargs)
+        self.toolbar.grid(row=row+1, column=column, sticky="ew", **kwargs)
+    
+    def _clear_pack(self):
+        """Clear pack geometry manager."""
+        try:
+            self.canvas_widget.pack_forget()
+            self.toolbar.pack_forget()
+        except tk.TclError:
+            pass
+    
+    def _clear_grid(self):
+        """Clear grid geometry manager.""" 
+        try:
+            self.canvas_widget.grid_forget()
+            self.toolbar.grid_forget()
+        except tk.TclError:
+            pass
     
     def destroy(self):
         """Clean up canvas and toolbar."""
+        if self._geometry_manager == 'pack':
+            self._clear_pack()
+        elif self._geometry_manager == 'grid':
+            self._clear_grid()
         self.toolbar.destroy()
         self.canvas_widget.destroy()
+        self._geometry_manager = None
     
     def draw(self):
         """Refresh the canvas."""
         self.canvas.draw()
 
 
+def plot_target_data_with_uncertainties(ax, target_data, isotope='d18O'):
+    """
+    Plot target data with both depth and isotope uncertainty error bars
+    
+    Args:
+        ax: Matplotlib axes object
+        target_data: DataFrame with target data including uncertainty columns
+        isotope: 'd18O' or 'D17O' to specify which isotope to plot
+    """
+    depths = target_data['depth'].values
+    depth_unc = target_data['depth_uncertainty'].values
+    
+    if isotope == 'd18O':
+        values = target_data['d18O'].values
+        value_unc = target_data['d18O_uncertainty'].values
+        ylabel = 'δ18O (‰)'
+        color = PlotStyle.BLACK
+    else:  # D17O
+        values = target_data['D17O'].values
+        value_unc = target_data['D17O_uncertainty'].values
+        ylabel = "Δ'17O (per meg)"
+        color = PlotStyle.DARK_GRAY
+    
+    # Plot data points with error bars in both directions
+    ax.errorbar(depths, values, 
+                xerr=depth_unc,           # Depth uncertainty (horizontal error bars)
+                yerr=value_unc,           # Isotope uncertainty (vertical error bars)
+                fmt='o',                  # Circle markers
+                color=color,
+                markerfacecolor='white',
+                markeredgecolor=color,
+                markeredgewidth=PlotStyle.MARKER_EDGE_WIDTH,
+                markersize=PlotStyle.MARKER_SIZE,
+                capsize=3,                # Error bar cap size
+                capthick=1,
+                ecolor=color,
+                linewidth=PlotStyle.LINE_WIDTH,
+                label='Target data ± uncertainty',
+                zorder=10)               # Plot on top
+    
+    # Optionally add uncertainty rectangles for visualization
+    for i in range(len(depths)):
+        rect = plt.Rectangle(
+            (depths[i] - depth_unc[i], values[i] - value_unc[i]),
+            2 * depth_unc[i], 
+            2 * value_unc[i],
+            alpha=0.1, 
+            facecolor=color, 
+            edgecolor='none',
+            zorder=1
+        )
+        ax.add_patch(rect)
+    
+    # Apply standard styling
+    setup_depth_plot_styling(ax, 'Depth (cm)', ylabel)
+    ax.legend(fontsize=PlotStyle.LEGEND_SIZE)
+
+
+def plot_compliant_model_outputs(ax, compliant_evaluations, target_data, isotope='d18O'):
+    """
+    Plot all compliant model outputs with target data and uncertainties
+    
+    Args:
+        ax: Matplotlib axes object
+        compliant_evaluations: List of evaluation records that passed uncertainty filtering
+        target_data: DataFrame with target data including uncertainties
+        isotope: 'd18O' or 'D17O' to specify which isotope to plot
+    """
+    # Plot target data with uncertainties first
+    plot_target_data_with_uncertainties(ax, target_data, isotope)
+    
+    # Plot all compliant model runs
+    alpha_val = max(0.1, min(0.3, 1.0 / len(compliant_evaluations)))  # Adjust alpha based on number of models
+    
+    for i, eval_record in enumerate(compliant_evaluations):
+        if 'full_model_outputs' not in eval_record:
+            continue
+            
+        model_outputs = eval_record['full_model_outputs']
+        depths = model_outputs['depths']
+        
+        if isotope == 'd18O':
+            values = model_outputs['d18O']
+            color = PlotStyle.MEDIUM_GRAY
+        else:
+            values = model_outputs['D17O']
+            color = PlotStyle.LIGHT_GRAY
+        
+        ax.plot(depths, values, '-', 
+                color=color, 
+                alpha=alpha_val, 
+                linewidth=0.8, 
+                zorder=2)
+    
+    # Add labels for clarity
+    ax.plot([], [], '-', color=PlotStyle.MEDIUM_GRAY, alpha=0.5, 
+            linewidth=1.5, label=f'Compliant models (n={len(compliant_evaluations)})')
+    ax.legend(fontsize=PlotStyle.LEGEND_SIZE)
+
+
+def create_uncertainty_comparison_plot(uncertainty_data: Dict, target_data, figsize=(12, 8)):
+    """
+    Create comprehensive uncertainty analysis visualization
+    
+    Args:
+        uncertainty_data: Dictionary containing uncertainty analysis results
+        target_data: DataFrame with target data including uncertainties
+        figsize: Figure size tuple
+        
+    Returns:
+        matplotlib Figure object
+    """
+    fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2, figsize=figsize)
+    
+    compliant_evaluations = uncertainty_data['compliant_evaluations']
+    
+    # Top row: Model outputs vs target data
+    plot_compliant_model_outputs(ax1, compliant_evaluations, target_data, 'd18O')
+    ax1.set_title('δ18O: Compliant Models vs Target Data', fontsize=PlotStyle.TITLE_SIZE)
+    
+    plot_compliant_model_outputs(ax2, compliant_evaluations, target_data, 'D17O')
+    ax2.set_title("Δ'17O: Compliant Models vs Target Data", fontsize=PlotStyle.TITLE_SIZE)
+    
+    # Bottom row: Parameter distributions
+    param_stats = uncertainty_data['parameter_statistics']
+    
+    # Plot parameter ranges
+    param_names = list(param_stats.keys())
+    param_ranges = [param_stats[param]['range_95ci'] for param in param_names]
+    param_means = [param_stats[param]['mean'] for param in param_names]
+    
+    y_pos = np.arange(len(param_names))
+    
+    # Parameter range plot
+    for i, (param, (lower, upper), mean) in enumerate(zip(param_names, param_ranges, param_means)):
+        ax3.barh(i, upper - lower, left=lower, 
+                color=PlotStyle.LIGHT_GRAY, alpha=0.7, height=0.6)
+        ax3.plot(mean, i, 'o', color=PlotStyle.BLACK, markersize=6, markerfacecolor='white')
+    
+    ax3.set_yticks(y_pos)
+    ax3.set_yticklabels(param_names, fontsize=PlotStyle.TICK_SIZE)
+    ax3.set_xlabel('Parameter Value', fontsize=PlotStyle.LABEL_SIZE)
+    ax3.set_title('Parameter Uncertainty Ranges (95% CI)', fontsize=PlotStyle.TITLE_SIZE)
+    ax3.grid(True, alpha=0.3)
+    
+    # Compliance summary
+    compliance_summary = uncertainty_data.get('compliance_rate', 0) * 100
+    n_compliant = uncertainty_data.get('n_compliant_samples', 0)
+    n_total = uncertainty_data.get('total_samples', 1)
+    
+    ax4.text(0.5, 0.7, f'Uncertainty Analysis Summary', 
+             ha='center', va='center', fontsize=PlotStyle.TITLE_SIZE, 
+             weight='bold', transform=ax4.transAxes)
+    
+    ax4.text(0.5, 0.5, f'Compliant Models: {n_compliant:,} / {n_total:,}', 
+             ha='center', va='center', fontsize=PlotStyle.LABEL_SIZE, 
+             transform=ax4.transAxes)
+    
+    ax4.text(0.5, 0.4, f'Compliance Rate: {compliance_summary:.1f}%', 
+             ha='center', va='center', fontsize=PlotStyle.LABEL_SIZE, 
+             transform=ax4.transAxes)
+    
+    ax4.text(0.5, 0.2, 'Models pass if ANY point within\ndepth uncertainty has EITHER\nisotope within uncertainty bounds\nfor ALL target data points', 
+             ha='center', va='center', fontsize=PlotStyle.TICK_SIZE, 
+             style='italic', transform=ax4.transAxes)
+    
+    ax4.set_xlim(0, 1)
+    ax4.set_ylim(0, 1)
+    ax4.axis('off')
+    
+    plt.tight_layout()
+    return fig

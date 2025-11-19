@@ -97,22 +97,22 @@ GUI_TYPE_MAP = {
 @dataclass
 class AtmosphericParameters:
     """Atmospheric conditions for the model."""
-    relative_humidity: float = 35.0  # %
-    mean_air_temperature: float = 24.0  # degrees C
+    relative_humidity: float = 20.0  # %
+    mean_air_temperature: float = 23.0  # degrees C
     annual_temperature_range: float = 7.0  # degrees C (half range)
     d18O_rain: float = -14.0  # per mil
     D_prime_17O_rain: float = 45.0  # per meg
     
     # Atmospheric vapor isotope composition (independent of rain)
-    d18O_vapor: float = -24.0  # per mil - atmospheric water vapor
+    d18O_vapor: float = -10.0  # per mil - atmospheric water vapor
     D_prime_17O_vapor: float = 10.0   # per meg - atmospheric water vapor (Δ'¹⁷O)
     
     # Additional atmospheric parameters for constant mode
     air_pressure: float = 101325.0  # Pa - atmospheric pressure
     
     # Surface boundary layer parameters
-    wind_speed: float = 0.25  # m/s - wind speed at reference height
-    surface_roughness: float = 0.1  # cm - surface roughness length
+    wind_speed: float = 1  # m/s - wind speed at reference height
+    surface_roughness: float = 0.05  # cm - surface roughness length
     
     
     def __post_init__(self):
@@ -136,13 +136,13 @@ class WaterContentProfile:
     constant_value: float = 0.005  # cm³/cm³
     
     # Linear profile  
-    surface_value: float = 0.01    # cm³/cm³ at surface
-    bottom_value: float = 0.005    # cm³/cm³ at bottom
+    surface_value: float = 0.001    # cm³/cm³ at surface
+    bottom_value: float = 0.01    # cm³/cm³ at bottom
     
     # Exponential profile
-    surface_value_exp: float = 0.01  # cm³/cm³ at surface
+    surface_value_exp: float = 0.001  # cm³/cm³ at surface
     decay_length: float = 20.0      # cm - characteristic decay length
-    background_value: float = 0.002  # cm³/cm³ asymptotic value
+    background_value: float = 0.005  # cm³/cm³ asymptotic value
     
     # From file
     profile_file: Optional[str] = None
@@ -174,16 +174,16 @@ class TemperatureProfile:
     profile_type: str = "constant"  # "constant", "linear", "exponential", "from_file"
     
     # Constant profile
-    constant_value: float = 24.0  # °C
+    constant_value: float = 23.0  # °C
     
     # Linear profile  
-    surface_value: float = 24.0    # °C at surface
-    bottom_value: float = 20.0     # °C at bottom
+    surface_value: float = 23.0    # °C at surface
+    bottom_value: float = 18.0     # °C at bottom
     
     # Exponential profile
     surface_value_exp: float = 24.0  # °C at surface
     decay_length: float = 30.0       # cm - characteristic decay length
-    background_value: float = 20.0   # °C asymptotic value
+    background_value: float = 18.0   # °C asymptotic value
     
     # From file
     profile_file: Optional[str] = None
@@ -209,8 +209,8 @@ class TemperatureProfile:
 class SoilParameters:
     """Soil physical properties."""
     depth: float = 100.0  # cm
-    total_porosity: float = 0.4  # dimensionless
-    tortuosity: float = 0.7  # dimensionless
+    total_porosity: float = 0.31  # dimensionless
+    tortuosity: float = 0.65  # dimensionless
     water_content_threshold: float = 0.00005  # cm³/cm³
     water_content_profile: WaterContentProfile = field(default_factory=WaterContentProfile)
     
@@ -236,6 +236,7 @@ class NumericalParameters:
     max_iterations: Optional[int] = None  # auto-calculated if None
     store_interval: Optional[int] = None  # auto-calculated if None
     progress_interval: int = 25000  # iterations (hardcoded, not user-controllable)
+    timestep_multiplier: Optional[float] = None  # Backward Euler timestep multiplier (auto if None)
     
     def __post_init__(self):
         """Validate numerical parameters."""
@@ -360,18 +361,31 @@ class ModelConfiguration:
     water_content: WaterContentParameters = field(default_factory=WaterContentParameters)
     temperature: TemperatureParameters = field(default_factory=TemperatureParameters)
     output: OutputParameters = field(default_factory=OutputParameters)
+    parameter_fitting: 'ParameterFittingConfig' = field(default_factory=lambda: ParameterFittingConfig())
     
     @classmethod
     def from_dict(cls, config_dict: Dict[str, Any]) -> 'ModelConfiguration':
         """Create configuration from dictionary."""
+        # Handle nested dataclasses properly
+        soil_dict = config_dict.get('soil', {})
+        if 'water_content_profile' in soil_dict and isinstance(soil_dict['water_content_profile'], dict):
+            soil_dict = soil_dict.copy()
+            soil_dict['water_content_profile'] = WaterContentProfile(**soil_dict['water_content_profile'])
+        
+        temperature_dict = config_dict.get('temperature', {})
+        if 'temperature_profile' in temperature_dict and isinstance(temperature_dict['temperature_profile'], dict):
+            temperature_dict = temperature_dict.copy()
+            temperature_dict['temperature_profile'] = TemperatureProfile(**temperature_dict['temperature_profile'])
+        
         return cls(
             atmospheric=AtmosphericParameters(**config_dict.get('atmospheric', {})),
-            soil=SoilParameters(**config_dict.get('soil', {})),
+            soil=SoilParameters(**soil_dict),
             numerical=NumericalParameters(**config_dict.get('numerical', {})),
             constants=PhysicalConstants(**config_dict.get('constants', {})),
             water_content=WaterContentParameters(**config_dict.get('water_content', {})),
-            temperature=TemperatureParameters(**config_dict.get('temperature', {})),
-            output=OutputParameters(**config_dict.get('output', {}))
+            temperature=TemperatureParameters(**temperature_dict),
+            output=OutputParameters(**config_dict.get('output', {})),
+            parameter_fitting=ParameterFittingConfig(**config_dict.get('parameter_fitting', {}))
         )
     
     @classmethod
@@ -399,7 +413,8 @@ class ModelConfiguration:
             'constants': asdict(self.constants),
             'water_content': asdict(self.water_content),
             'temperature': asdict(self.temperature),
-            'output': asdict(self.output)
+            'output': asdict(self.output),
+            'parameter_fitting': asdict(self.parameter_fitting)
         }
     
     def to_file(self, file_path: Union[str, Path]) -> None:
@@ -880,3 +895,98 @@ class GUIConfigManager:
             messagebox.showerror("Configuration Errors", error_message, parent=parent)
         else:
             messagebox.showinfo("Configuration Valid", "Configuration is valid!", parent=parent)
+
+
+# ================================
+# Parameter Fitting Configuration Classes
+# ================================
+
+@dataclass
+class ParameterFittingConfig:
+    """Configuration for parameter fitting operations"""
+    
+    # Parameter selection flags
+    fit_relative_humidity: bool = True
+    fit_temperature: bool = True
+    fit_wind_speed: bool = True
+    fit_d18O_rain: bool = True
+    fit_D_prime_17O_rain: bool = True
+    fit_d18O_vapor: bool = True
+    fit_D_prime_17O_vapor: bool = True
+    fit_porosity: bool = True
+    fit_tortuosity: bool = True
+    
+    # Parameter bounds (min, max) tuples
+    bounds_relative_humidity: Tuple[float, float] = (10.0, 90.0)
+    bounds_temperature: Tuple[float, float] = (15.0, 35.0)
+    bounds_wind_speed: Tuple[float, float] = (0.1, 10.0)
+    bounds_d18O_rain: Tuple[float, float] = (-25.0, -5.0)
+    bounds_D_prime_17O_rain: Tuple[float, float] = (0.0, 100.0)
+    bounds_d18O_vapor: Tuple[float, float] = (-20.0, 0.0)
+    bounds_D_prime_17O_vapor: Tuple[float, float] = (-10.0, 50.0)
+    bounds_porosity: Tuple[float, float] = (0.1, 0.6)
+    bounds_tortuosity: Tuple[float, float] = (0.3, 0.9)
+    
+    # Optimization settings
+    n_workers: int = 4
+    max_iterations: int = 1000
+    population_size: int = 15
+    tolerance: float = 1e-6
+    convergence_window: int = 50
+    
+    # Uncertainty analysis
+    enable_uncertainty_analysis: bool = True
+    uncertainty_samples: int = 500
+    confidence_level: float = 0.95
+    uncertainty_method: str = "latin_hypercube"  # "latin_hypercube" or "monte_carlo"
+    
+    # Target data settings
+    target_data_file: Optional[str] = None
+    target_day: Optional[float] = None  # Which day to fit to (None = final day)
+    residual_weights: Dict[str, float] = field(default_factory=lambda: {
+        "d18O": 1.0,
+        "D17O": 1.0
+    })
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert configuration to dictionary format"""
+        config_dict = {}
+        for attr_name in dir(self):
+            if not attr_name.startswith('_') and not callable(getattr(self, attr_name)):
+                value = getattr(self, attr_name)
+                # Convert numpy types to Python types for JSON compatibility
+                if hasattr(value, 'item'):  # numpy scalar
+                    value = value.item()
+                elif isinstance(value, np.ndarray):
+                    value = value.tolist()
+                elif isinstance(value, (np.bool_, np.integer, np.floating)):
+                    value = value.item()
+                config_dict[attr_name] = value
+        return config_dict
+
+@dataclass 
+class ParameterFittingResults:
+    """Results from parameter fitting operation"""
+    
+    # Best-fit parameters
+    best_fit_params: Dict[str, float]
+    best_fit_residual: float
+    optimization_success: bool
+    optimization_message: str
+    n_evaluations: int
+    
+    # Uncertainty analysis results
+    parameter_uncertainties: Optional[Dict[str, Tuple[float, float]]] = None
+    prediction_bands: Optional[Dict[str, np.ndarray]] = None
+    correlation_matrix: Optional[np.ndarray] = None
+    sensitivity_indices: Optional[Dict[str, float]] = None
+    
+    # Model comparison
+    target_data: Optional[Any] = None  # Will be pandas DataFrame
+    best_fit_model_output: Optional[Dict[str, np.ndarray]] = None
+    residual_statistics: Optional[Dict[str, float]] = None
+    
+    # Additional tracking fields
+    optimization_time: float = 0.0
+    evaluation_history: List[float] = field(default_factory=list)
+    stopped_early: bool = False

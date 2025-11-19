@@ -59,7 +59,7 @@ def setup_era5_numpy_arrays(data: pd.DataFrame) -> Tuple[np.ndarray, Dict[str, i
     # Define column order for numpy array
     columns = ['temperature_2m', 'skin_temperature', 'relative_humidity', 
               'surface_pressure', 'vapor_pressure_air', 'vapor_pressure_deficit',
-              'vapor_concentration_air']
+              'vapor_concentration_air', 'wind_speed_10m']
     
     # Create column index mapping
     column_indices = {col: i for i, col in enumerate(columns)}
@@ -200,7 +200,7 @@ class ERA5Forcing:
         stats = {}
         
         key_vars = ['temperature_2m', 'skin_temperature', 'relative_humidity', 
-                   'surface_pressure', 'vapor_pressure_air', 'vapor_pressure_deficit']
+                   'surface_pressure', 'vapor_pressure_air', 'vapor_pressure_deficit', 'wind_speed_10m']
         
         for var in key_vars:
             if var in self._column_indices:

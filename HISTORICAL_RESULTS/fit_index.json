@@ -1,0 +1,365 @@
+{
+  "fits": {
+    "7e4aa8685c43": {
+      "fit_id": "7e4aa8685c43",
+      "timestamp": "2025-11-13T14:34:20.584021",
+      "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+      "target_data_hash": "b58d7a00",
+      "fitting_config": {
+        "bounds_D_prime_17O_rain": [
+          0.0,
+          100.0
+        ],
+        "bounds_D_prime_17O_vapor": [
+          -10.0,
+          50.0
+        ],
+        "bounds_d18O_rain": [
+          -25.0,
+          -5.0
+        ],
+        "bounds_d18O_vapor": [
+          -20.0,
+          0.0
+        ],
+        "bounds_porosity": [
+          0.29,
+          0.46
+        ],
+        "bounds_relative_humidity": [
+          2.0,
+          25.0
+        ],
+        "bounds_temperature": [
+          15.0,
+          35.0
+        ],
+        "bounds_tortuosity": [
+          0.3,
+          0.9
+        ],
+        "bounds_wind_speed": [
+          0.1,
+          10.0
+        ],
+        "confidence_level": 0.95,
+        "convergence_window": 50,
+        "enable_uncertainty_analysis": true,
+        "fit_D_prime_17O_rain": false,
+        "fit_D_prime_17O_vapor": false,
+        "fit_d18O_rain": false,
+        "fit_d18O_vapor": false,
+        "fit_porosity": true,
+        "fit_relative_humidity": true,
+        "fit_temperature": false,
+        "fit_tortuosity": false,
+        "fit_wind_speed": false,
+        "max_iterations": 2,
+        "n_workers": 12,
+        "population_size": 12,
+        "residual_weights": {
+          "d18O": 1.8679504487865788,
+          "D17O": 0.13204955121342138
+        },
+        "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+        "target_day": null,
+        "tolerance": 1e-06,
+        "uncertainty_method": "latin_hypercube",
+        "uncertainty_samples": 10
+      },
+      "model_config_summary": {
+        "error": "Failed to extract config summary: 'ModelConfiguration' object has no attribute 'simulation'"
+      },
+      "active_parameters": [
+        "relative_humidity",
+        "porosity"
+      ],
+      "optimization_success": true,
+      "best_fit_params": {
+        "relative_humidity": 9.071778005688337,
+        "porosity": 0.432303438419515
+      },
+      "best_fit_residual": 17.9060175252065,
+      "n_evaluations": 3,
+      "optimization_time": 316.01189494132996,
+      "uncertainty_method": "rectangle_based_de",
+      "parameter_uncertainties": {
+        "relative_humidity": [
+          4.457740899849904,
+          22.558159411977954
+        ],
+        "porosity": [
+          0.29935575837080586,
+          0.44650940977321535
+        ]
+      },
+      "compliance_rate": null,
+      "n_compliant_samples": null,
+      "detailed_results_file": "data/7e4aa8685c43/7e4aa8685c43_detailed_results.json",
+      "compliant_parameters_file": null,
+      "model_outputs_file": null,
+      "residual_statistics": {
+        "best_residual": 17.9060175252065,
+        "n_evaluations": 3,
+        "success": true
+      },
+      "convergence_info": {
+        "stopped_early": false
+      },
+      "description": "Successful fit: relative_humidity, porosity (residual: 1.79e+01)",
+      "tags": [
+        "successful",
+        "few_parameters"
+      ]
+    },
+    "9ef7b3c371bf": {
+      "fit_id": "9ef7b3c371bf",
+      "timestamp": "2025-11-14T09:02:57.654861",
+      "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+      "target_data_hash": "b58d7a00",
+      "fitting_config": {
+        "bounds_D_prime_17O_rain": [
+          0.0,
+          100.0
+        ],
+        "bounds_D_prime_17O_vapor": [
+          -10.0,
+          50.0
+        ],
+        "bounds_d18O_rain": [
+          -25.0,
+          -5.0
+        ],
+        "bounds_d18O_vapor": [
+          -20.0,
+          0.0
+        ],
+        "bounds_porosity": [
+          0.3,
+          0.35
+        ],
+        "bounds_relative_humidity": [
+          5.0,
+          20.0
+        ],
+        "bounds_temperature": [
+          15.0,
+          35.0
+        ],
+        "bounds_tortuosity": [
+          0.3,
+          0.9
+        ],
+        "bounds_wind_speed": [
+          0.1,
+          10.0
+        ],
+        "confidence_level": 0.95,
+        "convergence_window": 50,
+        "enable_uncertainty_analysis": true,
+        "fit_D_prime_17O_rain": false,
+        "fit_D_prime_17O_vapor": true,
+        "fit_d18O_rain": false,
+        "fit_d18O_vapor": true,
+        "fit_porosity": true,
+        "fit_relative_humidity": true,
+        "fit_temperature": false,
+        "fit_tortuosity": false,
+        "fit_wind_speed": false,
+        "max_iterations": 1,
+        "n_workers": 11,
+        "population_size": 1,
+        "residual_weights": {
+          "d18O": 1.8679504487865788,
+          "D17O": 0.13204955121342138
+        },
+        "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+        "target_day": null,
+        "tolerance": 1e-06,
+        "uncertainty_method": "latin_hypercube",
+        "uncertainty_samples": 11
+      },
+      "model_config_summary": {
+        "error": "Failed to extract config summary: 'ModelConfiguration' object has no attribute 'simulation'"
+      },
+      "active_parameters": [
+        "relative_humidity",
+        "d18O_vapor",
+        "D_prime_17O_vapor",
+        "porosity"
+      ],
+      "optimization_success": true,
+      "best_fit_params": {
+        "relative_humidity": 8.46805592132731,
+        "d18O_vapor": -9.167709678815816,
+        "D_prime_17O_vapor": 43.18334022370539,
+        "porosity": 0.3429122914019804
+      },
+      "best_fit_residual": 27.14011810414178,
+      "n_evaluations": 3,
+      "optimization_time": 100.03824996948242,
+      "uncertainty_method": "rectangle_based_de",
+      "parameter_uncertainties": {
+        "relative_humidity": [
+          5.740165452066379,
+          18.751940051354737
+        ],
+        "d18O_vapor": [
+          -18.41421546686733,
+          -1.7448838844760708
+        ],
+        "D_prime_17O_vapor": [
+          -8.190773329784175,
+          44.519261874688894
+        ],
+        "porosity": [
+          0.30273595315178914,
+          0.34774897307962116
+        ]
+      },
+      "compliance_rate": null,
+      "n_compliant_samples": null,
+      "detailed_results_file": "data/9ef7b3c371bf/9ef7b3c371bf_detailed_results.json",
+      "compliant_parameters_file": null,
+      "model_outputs_file": null,
+      "residual_statistics": {
+        "best_residual": 27.14011810414178,
+        "n_evaluations": 3,
+        "success": true
+      },
+      "convergence_info": {
+        "stopped_early": false
+      },
+      "description": "Successful fit: relative_humidity, d18O_vapor, D_prime_17O_vapor (+1 more) (residual: 2.71e+01)",
+      "tags": [
+        "successful",
+        "many_parameters"
+      ]
+    },
+    "a3f2c5dd4c24": {
+      "fit_id": "a3f2c5dd4c24",
+      "timestamp": "2025-11-14T09:11:01.320875",
+      "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+      "target_data_hash": "b58d7a00",
+      "fitting_config": {
+        "bounds_D_prime_17O_rain": [
+          0.0,
+          100.0
+        ],
+        "bounds_D_prime_17O_vapor": [
+          -10.0,
+          50.0
+        ],
+        "bounds_d18O_rain": [
+          -25.0,
+          -5.0
+        ],
+        "bounds_d18O_vapor": [
+          -20.0,
+          0.0
+        ],
+        "bounds_porosity": [
+          0.3,
+          0.35
+        ],
+        "bounds_relative_humidity": [
+          5.0,
+          20.0
+        ],
+        "bounds_temperature": [
+          15.0,
+          35.0
+        ],
+        "bounds_tortuosity": [
+          0.3,
+          0.9
+        ],
+        "bounds_wind_speed": [
+          0.1,
+          10.0
+        ],
+        "confidence_level": 0.95,
+        "convergence_window": 50,
+        "enable_uncertainty_analysis": true,
+        "fit_D_prime_17O_rain": false,
+        "fit_D_prime_17O_vapor": true,
+        "fit_d18O_rain": false,
+        "fit_d18O_vapor": true,
+        "fit_porosity": true,
+        "fit_relative_humidity": true,
+        "fit_temperature": false,
+        "fit_tortuosity": false,
+        "fit_wind_speed": false,
+        "max_iterations": 3,
+        "n_workers": 12,
+        "population_size": 3,
+        "residual_weights": {
+          "d18O": 1.8679504487865788,
+          "D17O": 0.13204955121342138
+        },
+        "target_data_file": "/home/matthew-rybecky/Soil_Full_init/PROFILE_DATA/day_20_mod.csv",
+        "target_day": null,
+        "tolerance": 1e-06,
+        "uncertainty_method": "latin_hypercube",
+        "uncertainty_samples": 11
+      },
+      "model_config_summary": {
+        "error": "Failed to extract config summary: 'ModelConfiguration' object has no attribute 'simulation'"
+      },
+      "active_parameters": [
+        "relative_humidity",
+        "d18O_vapor",
+        "D_prime_17O_vapor",
+        "porosity"
+      ],
+      "optimization_success": true,
+      "best_fit_params": {
+        "relative_humidity": 7.840087223714169,
+        "d18O_vapor": -5.008434000478559,
+        "D_prime_17O_vapor": 39.05640548950853,
+        "porosity": 0.3455860658890907
+      },
+      "best_fit_residual": 26.053479067132624,
+      "n_evaluations": 4,
+      "optimization_time": 314.25540947914124,
+      "uncertainty_method": "rectangle_based_de",
+      "parameter_uncertainties": {
+        "relative_humidity": [
+          5.740165452066379,
+          18.751940051354737
+        ],
+        "d18O_vapor": [
+          -18.41421546686733,
+          -1.7448838844760708
+        ],
+        "D_prime_17O_vapor": [
+          -8.190773329784175,
+          44.519261874688894
+        ],
+        "porosity": [
+          0.30273595315178914,
+          0.34774897307962116
+        ]
+      },
+      "compliance_rate": null,
+      "n_compliant_samples": null,
+      "detailed_results_file": "data/a3f2c5dd4c24/a3f2c5dd4c24_detailed_results.json",
+      "compliant_parameters_file": null,
+      "model_outputs_file": null,
+      "residual_statistics": {
+        "best_residual": 26.053479067132624,
+        "n_evaluations": 4,
+        "success": true
+      },
+      "convergence_info": {
+        "stopped_early": false
+      },
+      "description": "Successful fit: relative_humidity, d18O_vapor, D_prime_17O_vapor (+1 more) (residual: 2.61e+01)",
+      "tags": [
+        "successful",
+        "many_parameters"
+      ]
+    }
+  },
+  "last_updated": "2025-11-14T09:11:01.321969"
+}

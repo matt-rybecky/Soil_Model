@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2024 Dan Breecker, Matthew Rybecky, Catt Peshek
+Copyright (c) 2025 Catt Peshek, Dan Breecker, Zach Sharp, Matt Rybecky
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -26,16 +26,16 @@ Scientific Attribution:
 If you use this software in academic research, please cite:
 
 [Manuscript in preparation]
-Breecker, D.L., Rybecky, M., Peshek, C. "Soil Evaporation Model with Triple 
-Oxygen Isotope Tracking: A Comprehensive Numerical Framework for Understanding 
-Isotopic Evolution During Soil-Atmosphere Water Exchange"
+Peshek, C., Breecker, D.L., Rybecky, M.,  "Soil Water Evaporation Model with Triple Oxygen Isotope Tracking"
 
 Contact Information:
 -------------------
 
-Dan Breecker: breecker@utexas.edu (University of Texas at Austin)
-Matthew Rybecky: mrybecky@unm.edu (University of New Mexico)
 Catt Peshek: cpeshek@unm.edu (University of New Mexico)
+Dan Breecker: breecker@utexas.edu (University of Texas at Austin)
+Zach Sharp: zsharp@unm.edu (University of New Mexico)
+Matthew Rybecky: mrybecky@unm.edu (University of New Mexico)
+
 
 Acknowledgments:
 ---------------
@@ -43,10 +43,11 @@ Acknowledgments:
 This work builds upon fundamental research in isotope geochemistry and
 soil physics. Key theoretical foundations include:
 
-- Craig-Gordon equilibration theory
-- Horita & Wesolowski (1994) fractionation factor formulation  
-- Molecular diffusion theory in porous media
-- Boundary layer meteorology principles
+- Craig-Gordon equilibration theory (citation)
+- Horita & Wesolowski (1994) fractionation factor formulation 
+- Molecular diffusion theory in porous media (fickes citation)
+- Boundary layer meteorology principles (Citation)
+
 
 The Python implementation was developed to make these advanced modeling
 capabilities accessible to the broader research community.

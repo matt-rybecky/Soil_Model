@@ -290,14 +290,12 @@ class DataPathManager:
         self.base_dir = Path(base_dir)
         
         # Default data directories
-        self.field_data_dir = self.base_dir / "field_data" 
         self.era5_data_dir = self.base_dir / "ERA5_DATA"
-        self.output_dir = self.base_dir / "output_results"
+        self.output_dir = self.base_dir / "RESULTS_ARRAYS"
         
         # Currently selected files
         self.selected_files: Dict[str, Optional[Path]] = {
-            'era5_file': None,
-            'field_data_file': None
+            'era5_file': None
         }
         
         # Ensure directories exist
@@ -305,8 +303,7 @@ class DataPathManager:
     
     def _ensure_directories_exist(self):
         """Create data directories if they don't exist."""
-        for directory in [self.field_data_dir, 
-                         self.era5_data_dir, self.output_dir]:
+        for directory in [self.era5_data_dir, self.output_dir]:
             directory.mkdir(exist_ok=True)
     
     def browse_era5_data(self, parent=None) -> Optional[Path]:
@@ -336,39 +333,12 @@ class DataPathManager:
         return None
     
     
-    def browse_field_data(self, parent=None) -> Optional[Path]:
-        """
-        Open file browser for field data files.
-        
-        Args:
-            parent: Parent widget for the dialog
-            
-        Returns:
-            Selected file path or None if cancelled
-        """
-        file_path = filedialog.askopenfilename(
-            parent=parent,
-            title="Select Field Data File",
-            initialdir=str(self.field_data_dir),
-            filetypes=[
-                ("CSV files", "*.csv"),
-                ("Excel files", "*.xlsx"),
-                ("All files", "*.*")
-            ]
-        )
-        
-        if file_path:
-            selected_path = Path(file_path)
-            self.selected_files['field_data_file'] = selected_path
-            return selected_path
-        return None
-    
     def get_available_files(self, data_type: str) -> List[Path]:
         """
         Get list of available data files by type.
         
         Args:
-            data_type: Type of data ('era5', 'lab', 'field')
+            data_type: Type of data ('era5')
             
         Returns:
             List of available file paths
@@ -376,9 +346,6 @@ class DataPathManager:
         if data_type == 'era5':
             directory = self.era5_data_dir
             patterns = ['*.csv']
-        elif data_type == 'field':
-            directory = self.field_data_dir
-            patterns = ['*.csv', '*.xlsx']
         else:
             return []
         

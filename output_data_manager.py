@@ -42,10 +42,10 @@ class OutputDataManager:
         Initialize output data manager.
         
         Args:
-            output_directory: Directory to store output files (default: ./output_results)
+            output_directory: Directory to store output files (default: ./RESULTS_ARRAYS)
         """
         if output_directory is None:
-            output_directory = Path.cwd() / "output_results"
+            output_directory = Path.cwd() / "RESULTS_ARRAYS"
         
         self.output_directory = Path(output_directory)
         self.output_directory.mkdir(exist_ok=True)

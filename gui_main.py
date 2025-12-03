@@ -369,6 +369,19 @@ class SoilEvaporationApp:
         """Handle environmental forcing toggle change."""
         self._update_environmental_forcing_visibility()
     
+    def _on_timestep_mode_changed(self):
+        """Handle timestep mode selection change."""
+        # Remove both spinboxes first
+        self.timestep_mult_spinbox.pack_forget()
+        self.timestep_sec_spinbox.pack_forget()
+        
+        # Show the appropriate spinbox based on mode
+        if self.timestep_mode_var.get() == "multiplier":
+            self.timestep_mult_spinbox.pack(side=tk.LEFT)
+            self.create_tooltip(self.timestep_mult_spinbox, "Backward Euler timestep multiplier\n(0.1-1 = slower/more accurate, 2+ = faster/less accurate)")
+        else:  # direct mode
+            self.timestep_sec_spinbox.pack(side=tk.LEFT)
+            self.create_tooltip(self.timestep_sec_spinbox, "Direct timestep specification in seconds")
     
     def _update_environmental_forcing_visibility(self):
         """Show/hide environmental forcing controls and reposition other sections."""
@@ -426,18 +439,6 @@ class SoilEvaporationApp:
         ttk.Label(frame, text="Surface Roughness (cm):").grid(row=5, column=0, sticky=tk.W)
         ttk.Spinbox(frame, from_=0.001, to=10, increment=0.001, 
                    textvariable=self.surface_roughness_var, width=10, format="%.3f").grid(row=5, column=1, padx=(5, 0))
-        
-        # Boundary condition type
-        
-        # Temperature diffusion toggle (only for constant mode)
-        self.disable_temp_diffusion_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(frame, text="Disable Temperature Diffusion", 
-                      variable=self.disable_temp_diffusion_var,
-                      font=StandardStyles.BODY_FONT).grid(row=7, column=0, columnspan=2, sticky=tk.W, pady=(5, 0))
-        
-        # Note about simplified physics
-        tk.Label(frame, text="Note: Simplified physics mode for exploring basic evaporation", 
-                font=("Arial", 8), foreground="gray").grid(row=8, column=0, columnspan=2, sticky=tk.W, pady=(5, 0))
     
     def _create_era5_file_selector(self, parent):
         """Create ERA5 file selection widgets."""
@@ -464,6 +465,7 @@ class SoilEvaporationApp:
             ("Soil Depth (cm):", "depth_var", self.config.soil.depth, 50, 300, 1),
             ("Total Porosity:", "porosity_var", self.config.soil.total_porosity, 0.1, 0.9, 0.01),
             ("Tortuosity:", "tortuosity_var", self.config.soil.tortuosity, 0.1, 1.0, 0.01),
+            ("Theta Diffusion:", "theta_diff_var", self.config.constants.theta_diff, 0.500, 0.520, 0.001),
             ("Water Threshold:", "water_threshold_var", self.config.soil.water_content_threshold, 0.00001, 0.001, 0.00001),
             ("Depth Step (cm):", "depth_step_var", self.config.numerical.depth_step, 0.5, 5.0, 0.5)
         ]
@@ -473,7 +475,7 @@ class SoilEvaporationApp:
             var = tk.DoubleVar(value=default)
             setattr(self, var_name, var)
             
-            format_str = "%.5f" if increment < 0.001 else None
+            format_str = "%.5f" if increment < 0.001 else "%.3f" if increment == 0.001 else None
             spin = ttk.Spinbox(soil_frame, from_=min_val, to=max_val, increment=increment, 
                               textvariable=var, width=10, format=format_str)
             spin.grid(row=i, column=1, sticky=tk.W, padx=(5, 0))
@@ -778,21 +780,57 @@ class SoilEvaporationApp:
         ttk.Label(params_frame, text="Run Days:").grid(row=0, column=0, sticky=tk.W)
         ttk.Spinbox(params_frame, from_=1, to=365, textvariable=self.run_days_var, width=10).grid(row=0, column=1, padx=(5, 0))
         
-        # Timestep multiplier parameter
-        timestep_default = self.config.numerical.timestep_multiplier if self.config.numerical.timestep_multiplier is not None else 2.0
-        self.timestep_multiplier_var = tk.DoubleVar(value=timestep_default)
-        ttk.Label(params_frame, text="Timestep Multiplier:").grid(row=1, column=0, sticky=tk.W)
-        timestep_spinbox = ttk.Spinbox(params_frame, from_=0.1, to=100.0, increment=0.1, 
-                                     textvariable=self.timestep_multiplier_var, width=10, format="%.1f")
-        timestep_spinbox.grid(row=1, column=1, padx=(5, 0))
+        # Timestep mode selection
+        ttk.Label(params_frame, text="Timestep Mode:").grid(row=1, column=0, sticky=tk.W)
+        timestep_mode_frame = ttk.Frame(params_frame)
+        timestep_mode_frame.grid(row=1, column=1, sticky=tk.W, padx=(5, 0))
         
-        # Add tooltip for timestep multiplier
-        self.create_tooltip(timestep_spinbox, "Backward Euler timestep multiplier\n(0.1-1 = slower/more accurate, 2+ = faster/less accurate)")
+        self.timestep_mode_var = tk.StringVar(value=self.config.numerical.timestep_mode if hasattr(self.config.numerical, 'timestep_mode') else 'multiplier')
+        ttk.Radiobutton(timestep_mode_frame, text="Multiplier", variable=self.timestep_mode_var, 
+                       value="multiplier", command=self._on_timestep_mode_changed).pack(side=tk.LEFT)
+        ttk.Radiobutton(timestep_mode_frame, text="Direct (s)", variable=self.timestep_mode_var, 
+                       value="direct", command=self._on_timestep_mode_changed).pack(side=tk.LEFT, padx=(10, 0))
         
-        # Run model button
+        # Timestep value (changes based on mode)
+        ttk.Label(params_frame, text="Timestep Value:").grid(row=2, column=0, sticky=tk.W)
+        self.timestep_frame = ttk.Frame(params_frame)
+        self.timestep_frame.grid(row=2, column=1, sticky=tk.W, padx=(5, 0))
+        
+        # Create both spinboxes but only show one at a time
+        timestep_mult_default = self.config.numerical.timestep_multiplier if self.config.numerical.timestep_multiplier is not None else 2.0
+        self.timestep_multiplier_var = tk.DoubleVar(value=timestep_mult_default)
+        self.timestep_mult_spinbox = ttk.Spinbox(self.timestep_frame, from_=0.1, to=100.0, increment=0.1,
+                                                 textvariable=self.timestep_multiplier_var, width=10, format="%.1f")
+        
+        timestep_sec_default = self.config.numerical.timestep_seconds if hasattr(self.config.numerical, 'timestep_seconds') else 60.0
+        self.timestep_seconds_var = tk.DoubleVar(value=timestep_sec_default)
+        self.timestep_sec_spinbox = ttk.Spinbox(self.timestep_frame, from_=1.0, to=3600.0, increment=1.0,
+                                                textvariable=self.timestep_seconds_var, width=10, format="%.1f")
+        
+        # Initialize visibility based on current mode
+        self._on_timestep_mode_changed()
+        
+        # Temperature diffusion control (for both ERA5 and constant forcing)
+        ttk.Separator(params_frame, orient='horizontal').grid(row=4, column=0, columnspan=3, sticky=(tk.W, tk.E), pady=(10, 5))
+        
+        ttk.Label(params_frame, text="Temperature Model:", font=StandardStyles.HEADER_FONT).grid(row=5, column=0, sticky=tk.W)
+        
+        self.disable_temp_diffusion_var = tk.BooleanVar(value=False)
+        temp_diffusion_check = tk.Checkbutton(params_frame, text="Disable Temperature Diffusion", 
+                      variable=self.disable_temp_diffusion_var,
+                      font=StandardStyles.BODY_FONT)
+        temp_diffusion_check.grid(row=5, column=1, columnspan=2, sticky=tk.W, pady=(0, 5))
+        
+        # Tooltip for temperature diffusion
+        self.create_tooltip(temp_diffusion_check, 
+                          "When checked: Soil temperature remains constant at initial profile\n"
+                          "When unchecked: Temperature evolves via heat diffusion\n"
+                          "Works with both ERA5 and constant atmospheric forcing")
+        
+        # Run model button (positioned to the right of the controls)
         self.run_model_btn = ttk.Button(params_frame, text="Run Model", 
                                        command=self.start_model_run, style="Accent.TButton")
-        self.run_model_btn.grid(row=0, column=2, padx=(20, 0))
+        self.run_model_btn.grid(row=0, column=3, rowspan=6, padx=(20, 0), sticky="n")
         
         # Progress status (minimal, no progress bar)
         self.progress_var = tk.StringVar(value="Ready to run model")
@@ -1297,7 +1335,12 @@ class SoilEvaporationApp:
             # Numerical parameters
             'run_days_var': 'numerical.run_days',
             'depth_step_var': 'numerical.depth_step',
-            'timestep_multiplier_var': 'numerical.timestep_multiplier'
+            'timestep_mode_var': 'numerical.timestep_mode',
+            'timestep_multiplier_var': 'numerical.timestep_multiplier',
+            'timestep_seconds_var': 'numerical.timestep_seconds',
+            
+            # Physical constants
+            'theta_diff_var': 'constants.theta_diff'
         }
         
         # Register each variable that exists
@@ -1312,6 +1355,9 @@ class SoilEvaporationApp:
         self.gui_config_manager.sync_config_from_gui()
         
         # Handle special cases that need manual processing
+        # Temperature diffusion flag (applies to both ERA5 and constant forcing)
+        self.config.temperature.disable_diffusion = self.disable_temp_diffusion_var.get()
+        
         # Check if environmental forcing is disabled
         if not self.environmental_forcing_var.get():
             # Update config with constant atmospheric values
@@ -1322,16 +1368,13 @@ class SoilEvaporationApp:
             # Store boundary layer parameters
             self.config.atmospheric.wind_speed = self.wind_speed_var.get()
             self.config.atmospheric.surface_roughness = self.surface_roughness_var.get()
-            # Store temperature diffusion flag
-            self.config.temperature.disable_diffusion = self.disable_temp_diffusion_var.get()
         else:
             # ERA5 file (requires path validation)
             selected_file = self.era5_file_var.get()
             if selected_file != "No ERA5 files found":
                 self.config.temperature.era5_data_file = selected_file
                 self.config.temperature.era5_data_directory = "ERA5_DATA"
-            # Enable temperature diffusion when using ERA5
-            self.config.temperature.disable_diffusion = False
+                # Note: Wind speed will be taken from ERA5 data when available
         
         # Store environmental forcing state
         self.config.temperature.use_era5_forcing = self.environmental_forcing_var.get()

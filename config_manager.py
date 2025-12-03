@@ -108,7 +108,8 @@ class AtmosphericParameters:
     D_prime_17O_vapor: float = 10.0   # per meg - atmospheric water vapor (Δ'¹⁷O)
     
     # Additional atmospheric parameters for constant mode
-    air_pressure: float = 101325.0  # Pa - atmospheric pressure
+    air_pressure: float = 84306.0  # Pa - atmospheric pressure (default: 5000 ft elevation)
+    # Note: Sea level = 101325 Pa, 1000 ft = 97717 Pa, 3000 ft = 89875 Pa, 5000 ft = 84306 Pa
     
     # Surface boundary layer parameters
     wind_speed: float = 1  # m/s - wind speed at reference height
@@ -236,20 +237,26 @@ class NumericalParameters:
     max_iterations: Optional[int] = None  # auto-calculated if None
     store_interval: Optional[int] = None  # auto-calculated if None
     progress_interval: int = 25000  # iterations (hardcoded, not user-controllable)
-    timestep_multiplier: Optional[float] = None  # Backward Euler timestep multiplier (auto if None)
+    timestep_mode: str = "multiplier"  # "direct" or "multiplier"
+    timestep_seconds: float = 60.0  # Direct timestep in seconds (when mode="direct")
+    timestep_multiplier: Optional[float] = None  # Backward Euler timestep multiplier (auto if None, for mode="multiplier")
     
     def __post_init__(self):
         """Validate numerical parameters."""
         validate_positive(self.depth_step, "Depth step")
         validate_positive(self.run_days, "Run days")
+        if self.timestep_mode not in ["direct", "multiplier"]:
+            raise ValueError(f"timestep_mode must be 'direct' or 'multiplier', got {self.timestep_mode}")
+        if self.timestep_mode == "direct":
+            validate_positive(self.timestep_seconds, "Timestep seconds")
 
 
 @dataclass 
 class PhysicalConstants:
     """Physical constants for isotope calculations."""
-    # Triple oxygen isotope parameters (hardcoded constants, not user-controllable)
+    # Triple oxygen isotope parameters (now theta_diff is configurable)
     theta_eq: float = 0.529  # theta for equilibrium
-    theta_diff: float = 0.511  # theta for diffusion
+    theta_diff: float = 0.511  # theta for diffusion (now configurable, typical range 0.500-0.520)
     RSMOW_1816: float = 2005.20e-6  # 18O/16O in SMOW
     RSMOW_1716: float = 379.9e-6  # 17O/16O in SMOW
     
@@ -266,6 +273,14 @@ class PhysicalConstants:
     
     # Temperature dependence
     temp_exponent: float = 1.823  # for diffusion coefficient temperature scaling
+    
+    # Pressure dependence for diffusion coefficients
+    standard_pressure: float = 101325.0  # Pa - reference pressure for D_H2O_air_20C
+    pressure_exponent: float = 1.0  # Pressure scaling exponent (typically 1.0 for molecular diffusion)
+    
+    def __post_init__(self):
+        """Validate physical constants."""
+        validate_range(self.theta_diff, 0.500, 0.520, "Theta diffusion")
 
 
 @dataclass
@@ -915,6 +930,14 @@ class ParameterFittingConfig:
     fit_D_prime_17O_vapor: bool = True
     fit_porosity: bool = True
     fit_tortuosity: bool = True
+    fit_theta_diff: bool = False  # New parameter for theta diffusion fitting
+    
+    # Numerical parameters for analyzing model numerical effects
+    fit_water_threshold: bool = False  # Water content threshold
+    fit_depth: bool = False  # Soil depth
+    fit_depth_step: bool = False  # Depth step size
+    fit_timestep_seconds: bool = False  # Direct timestep (when in direct mode)
+    fit_timestep_multiplier: bool = False  # Timestep multiplier (when in multiplier mode)
     
     # Parameter bounds (min, max) tuples
     bounds_relative_humidity: Tuple[float, float] = (10.0, 90.0)
@@ -926,6 +949,14 @@ class ParameterFittingConfig:
     bounds_D_prime_17O_vapor: Tuple[float, float] = (-10.0, 50.0)
     bounds_porosity: Tuple[float, float] = (0.1, 0.6)
     bounds_tortuosity: Tuple[float, float] = (0.3, 0.9)
+    bounds_theta_diff: Tuple[float, float] = (0.500, 0.520)  # Typical range for theta diffusion
+    
+    # Numerical parameter bounds
+    bounds_water_threshold: Tuple[float, float] = (1e-6, 1e-3)  # Water content threshold range
+    bounds_depth: Tuple[float, float] = (20.0, 200.0)  # Soil depth range (cm)
+    bounds_depth_step: Tuple[float, float] = (0.5, 5.0)  # Depth step range (cm)
+    bounds_timestep_seconds: Tuple[float, float] = (10.0, 300.0)  # Timestep range (seconds)
+    bounds_timestep_multiplier: Tuple[float, float] = (0.5, 10.0)  # Timestep multiplier range
     
     # Optimization settings
     n_workers: int = 4

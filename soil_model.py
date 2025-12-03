@@ -355,6 +355,27 @@ class SoilEvaporationModel:
         self._last_era5_time = (time_days, result)
         return result
     
+    def _get_current_atmospheric_pressure(self, time_days: float = None) -> float:
+        """
+        Get current atmospheric pressure from ERA5 data or constant configuration.
+        
+        Args:
+            time_days: Current simulation time (for ERA5 mode)
+            
+        Returns:
+            Atmospheric pressure in Pa
+        """
+        if self._use_era5_forcing and self.era5_forcing is not None and time_days is not None:
+            try:
+                era5_conditions = self._get_era5_conditions_cached(time_days)
+                return era5_conditions['surface_pressure']
+            except (KeyError, AttributeError):
+                # Fallback to constant pressure if ERA5 data doesn't have surface_pressure
+                return self.config.atmospheric.air_pressure
+        else:
+            # Use constant atmospheric pressure
+            return self.config.atmospheric.air_pressure
+    
     
     def _vectorized_diffusion_step(self, H216O_vapor_soil_new, H218O_vapor_soil_new, H217O_vapor_soil_new,
                                   H216O_liquid_soil_new, H218O_liquid_soil_new, H217O_liquid_soil_new,
@@ -397,7 +418,7 @@ class SoilEvaporationModel:
         )
         
         # PHYSICS STEP 4: Update diffusion coefficients based on new conditions
-        self._update_diffusion_coefficients_interior(interior)
+        self._update_diffusion_coefficients_interior(interior, time_days)
     
     def _solve_temperature_diffusion(self, surface_temp: float, interior: slice):
         """Solve heat diffusion equation in soil column.
@@ -729,16 +750,27 @@ class SoilEvaporationModel:
         H217O_liquid_soil_new[interior] = H217O_liquid_new_int
         liquid_conc_soil_new[interior] = liquid_conc_new_int
     
-    def _update_diffusion_coefficients_interior(self, interior: slice):
+    def _update_diffusion_coefficients_interior(self, interior: slice, time_days: float = None):
         """Update diffusion coefficients for interior nodes based on new conditions.
         
-        Uses Millington-Quirk model: D_eff = D_0 * φ^(10/3) / τ² * (T/T_ref)^n
+        Uses Millington-Quirk model: D_eff = D_0 * φ^(10/3) / τ² * (T/T_ref)^n * (P_std/P_atm)^m
+        
+        Args:
+            interior: Slice of interior nodes
+            time_days: Current simulation time (for ERA5 pressure lookup)
         """
-        # PHYSICS: Same calculation as original
+        # Get current atmospheric pressure
+        current_pressure = self._get_current_atmospheric_pressure(time_days)
+        
+        # Calculate pressure correction factor
+        pressure_correction = (self.config.constants.standard_pressure / current_pressure) ** self.config.constants.pressure_exponent
+        
+        # PHYSICS: Enhanced calculation with pressure correction
         actual_indices = np.arange(1, self.num_nodes - 1)
         D_H2O_vec = (self.config.constants.D_H2O_air_20C * self.free_air_porosity[actual_indices] * 
                     self.config.soil.tortuosity * 
-                    ((self.soil_temperature[actual_indices] + 273)/(20 + 273))**self.config.constants.temp_exponent)
+                    ((self.soil_temperature[actual_indices] + 273)/(20 + 273))**self.config.constants.temp_exponent *
+                    pressure_correction)
         
         # Isotopologue-specific diffusion coefficients
         self.D_H218O[actual_indices] = D_H2O_vec / self.config.constants.D_H216O_over_D_H218O
@@ -1261,23 +1293,31 @@ class SoilEvaporationModel:
                                  self.config.soil.total_porosity * 100) / 100
         forward_euler_dt = dz**2 / (2 * max_D_effective)
         
-        # BACKWARD EULER OPTIMIZATION: Use larger timestep for better performance
-        # Backward Euler is unconditionally stable, allowing much larger timesteps
-        # Base the timestep on physical process timescales rather than numerical stability
-        
-        if hasattr(self.config.numerical, 'timestep_multiplier') and self.config.numerical.timestep_multiplier is not None:
-            # User-specified multiplier
-            timestep_multiplier = self.config.numerical.timestep_multiplier
+        # Handle timestep configuration based on mode
+        if hasattr(self.config.numerical, 'timestep_mode'):
+            timestep_mode = self.config.numerical.timestep_mode
         else:
-            # Conservative 2× multiplier for all simulations - prioritize accuracy
-            # Backward Euler allows larger timesteps while maintaining stability
-            timestep_multiplier = 2.0
+            # Backwards compatibility - if no mode specified, use multiplier mode
+            timestep_mode = 'multiplier'
         
-        self.time_step = forward_euler_dt * timestep_multiplier
-        
-        # Store both for reference
-        self._forward_euler_dt = forward_euler_dt
-        self._timestep_multiplier = timestep_multiplier
+        if timestep_mode == 'direct':
+            # Direct timestep specification in seconds
+            self.time_step = self.config.numerical.timestep_seconds
+            # Calculate equivalent multiplier for reference/reporting
+            self._timestep_multiplier = self.time_step / forward_euler_dt
+            self._forward_euler_dt = forward_euler_dt
+        else:
+            # Multiplier mode (original behavior)
+            if hasattr(self.config.numerical, 'timestep_multiplier') and self.config.numerical.timestep_multiplier is not None:
+                # User-specified multiplier
+                timestep_multiplier = self.config.numerical.timestep_multiplier
+            else:
+                # Conservative 2× multiplier for all simulations - prioritize accuracy
+                timestep_multiplier = 2.0
+            
+            self.time_step = forward_euler_dt * timestep_multiplier
+            self._forward_euler_dt = forward_euler_dt
+            self._timestep_multiplier = timestep_multiplier
         
         self._calculate_soil_temperature()
         self._setup_atmospheric_conditions()
@@ -1303,7 +1343,10 @@ class SoilEvaporationModel:
         era5_status = "✓ ERA5" if self.era5_forcing else "Standard"
         print(f"Soil Evaporation Model: {self.num_nodes} nodes, {dz}cm steps, "
               f"{self.config.numerical.run_days} days, {era5_status} forcing")
-        print(f"Backward Euler timestep: {self.time_step:.1f}s ({self._timestep_multiplier}× Forward Euler)")
+        if timestep_mode == 'direct':
+            print(f"Backward Euler timestep: {self.time_step:.1f}s (direct mode, equiv. {self._timestep_multiplier:.1f}× Forward Euler)")
+        else:
+            print(f"Backward Euler timestep: {self.time_step:.1f}s ({self._timestep_multiplier}× Forward Euler)")
     
     def _calculate_soil_temperature(self) -> None:
         """
@@ -1458,9 +1501,14 @@ class SoilEvaporationModel:
     def _calculate_water_content_profile(self) -> np.ndarray:
         """
         Calculate initial soil water content profile based on configuration settings.
+        Also loads and stores isotope profiles if available from file.
         """
         profile_config = self.config.soil.water_content_profile
         profile_type = profile_config.profile_type
+        
+        # Initialize isotope profile storage
+        self._file_d18O_profile = None
+        self._file_D17O_profile = None
         
         if profile_type == "constant":
             return np.full(self.num_nodes, profile_config.constant_value)
@@ -1482,17 +1530,30 @@ class SoilEvaporationModel:
             return water_content
         
         elif profile_type == "from_file":
-            return self._load_water_content_from_file()
+            # Load water content and optional isotope data from file
+            water_content, d18O_profile, D17O_profile = self._load_water_content_from_file()
+            
+            # Store isotope profiles for use in initialization
+            self._file_d18O_profile = d18O_profile
+            self._file_D17O_profile = D17O_profile
+            
+            return water_content
         
         else:
             raise ValueError(f"Unknown water content profile type: {profile_type}")
     
-    def _load_water_content_from_file(self) -> np.ndarray:
+    def _load_water_content_from_file(self) -> Tuple[np.ndarray, Optional[np.ndarray], Optional[np.ndarray]]:
         """
         Load measured water content profile from CSV file and interpolate to model grid.
+        Also loads isotope profiles if available.
+        
+        Returns:
+            Tuple of (water_content, d18O_profile, D_prime_17O_profile)
+            Isotope profiles are None if not present in file
         """
         import pandas as pd
         from scipy.interpolate import interp1d
+        from typing import Tuple, Optional
         
         profile_file = self.config.soil.water_content_profile.profile_file
         if not profile_file:
@@ -1502,16 +1563,32 @@ class SoilEvaporationModel:
             # Load CSV file
             data = pd.read_csv(profile_file)
             
-            # Expected columns: depth (cm), water_content (cm³/cm³)
+            # Required columns for water content
             required_columns = ['depth', 'water_content']
             if not all(col in data.columns for col in required_columns):
                 raise ValueError(f"CSV file must contain columns: {required_columns}")
             
-            # Extract data
+            # Check for isotope columns (multiple naming conventions)
+            d18O_col = None
+            D17O_col = None
+            
+            # Check for d18O variants
+            for col in ['D18O', 'd18O', 'delta18O', 'δ18O']:
+                if col in data.columns:
+                    d18O_col = col
+                    break
+            
+            # Check for D'17O variants  
+            for col in ['D17O', 'D_prime_17O', "D'17O", 'Dprime17O', 'delta_prime_17O']:
+                if col in data.columns:
+                    D17O_col = col
+                    break
+            
+            # Extract depth and water content data
             file_depths = data['depth'].values
             file_water_content = data['water_content'].values
             
-            # Validate data
+            # Validate basic data
             if len(file_depths) < 2:
                 raise ValueError("Water content profile file must contain at least 2 data points")
             
@@ -1521,18 +1598,58 @@ class SoilEvaporationModel:
             if np.any(file_water_content < 0):
                 raise ValueError("Water content values must be non-negative")
             
-            # Interpolate to model grid
-            interpolator = interp1d(file_depths, file_water_content, 
-                                  kind='linear', bounds_error=False, 
-                                  fill_value=(file_water_content[0], file_water_content[-1]))
+            # Handle isotope data if present
+            file_d18O = None
+            file_D17O = None
             
-            interpolated_water_content = interpolator(self.depth_nodes)
+            if d18O_col is not None:
+                file_d18O = data[d18O_col].values
+                # Validate d18O range (reasonable for soil water)
+                if np.any(file_d18O < -50) or np.any(file_d18O > 50):
+                    print(f"Warning: Some d18O values outside typical range (-50 to +50‰)")
             
+            if D17O_col is not None:
+                file_D17O = data[D17O_col].values
+                # Validate D'17O range (reasonable for soil water)
+                if np.any(file_D17O < -100) or np.any(file_D17O > 200):
+                    print(f"Warning: Some D'17O values outside typical range (-100 to +200 per meg)")
+            
+            # Interpolate water content to model grid
+            wc_interpolator = interp1d(file_depths, file_water_content, 
+                                      kind='linear', bounds_error=False, 
+                                      fill_value=(file_water_content[0], file_water_content[-1]))
+            interpolated_water_content = wc_interpolator(self.depth_nodes)
+            
+            # Interpolate isotope data if present
+            interpolated_d18O = None
+            interpolated_D17O = None
+            
+            if file_d18O is not None:
+                d18O_interpolator = interp1d(file_depths, file_d18O,
+                                            kind='linear', bounds_error=False,
+                                            fill_value=(file_d18O[0], file_d18O[-1]))
+                interpolated_d18O = d18O_interpolator(self.depth_nodes)
+            
+            if file_D17O is not None:
+                D17O_interpolator = interp1d(file_depths, file_D17O,
+                                            kind='linear', bounds_error=False, 
+                                            fill_value=(file_D17O[0], file_D17O[-1]))
+                interpolated_D17O = D17O_interpolator(self.depth_nodes)
+            
+            # Print loading summary
             print(f"✓ Loaded water content profile from {profile_file}")
             print(f"  File depth range: {file_depths[0]:.1f} - {file_depths[-1]:.1f} cm")
             print(f"  Water content range: {file_water_content.min():.4f} - {file_water_content.max():.4f} cm³/cm³")
             
-            return interpolated_water_content
+            if interpolated_d18O is not None:
+                print(f"  d18O range: {file_d18O.min():.1f} - {file_d18O.max():.1f}‰ (column: {d18O_col})")
+            if interpolated_D17O is not None:
+                print(f"  D'17O range: {file_D17O.min():.1f} - {file_D17O.max():.1f} per meg (column: {D17O_col})")
+            
+            if interpolated_d18O is None and interpolated_D17O is None:
+                print("  No isotope data found - will use GUI rain values for initialization")
+            
+            return interpolated_water_content, interpolated_d18O, interpolated_D17O
             
         except Exception as e:
             raise ValueError(f"Error loading water content profile from {profile_file}: {str(e)}")
@@ -1540,15 +1657,41 @@ class SoilEvaporationModel:
     def _initialize_soil_conditions(self) -> None:
         """
         Initialize soil water content and isotope compositions throughout the profile.
+        Uses file-based isotope profiles if available, otherwise uses GUI rain values.
         """
         self.water_content = self._calculate_water_content_profile()
         
-        self.d18O_liquid_soil = np.full(self.num_nodes, self.config.atmospheric.d18O_rain)
+        # Check if isotope profiles were loaded from file
+        if hasattr(self, '_file_d18O_profile') and self._file_d18O_profile is not None:
+            # Use d18O profile from file
+            self.d18O_liquid_soil = self._file_d18O_profile.copy()
+            print(f"✓ Using d18O profile from file (range: {self.d18O_liquid_soil.min():.1f} to {self.d18O_liquid_soil.max():.1f}‰)")
+        else:
+            # Use uniform d18O from GUI rain value
+            self.d18O_liquid_soil = np.full(self.num_nodes, self.config.atmospheric.d18O_rain)
+            print(f"✓ Using uniform d18O from rain value: {self.config.atmospheric.d18O_rain:.1f}‰")
         
-        d_prime_18O_rain = 1000 * np.log(self.config.atmospheric.d18O_rain/1000 + 1)
-        d_prime_17O_rain = self.config.atmospheric.D_prime_17O_rain/1000 + 0.528 * d_prime_18O_rain
-        d17O_rain = (np.exp(d_prime_17O_rain/1000) - 1) * 1000
-        self.d17O_liquid_soil = np.full(self.num_nodes, d17O_rain)
+        # Handle D'17O initialization
+        if hasattr(self, '_file_D17O_profile') and self._file_D17O_profile is not None:
+            # Use D'17O profile from file - need to convert to d17O
+            D_prime_17O_file = self._file_D17O_profile / 1000  # Convert per meg to per mil
+            
+            # For file-based d18O, calculate d_prime_18O from actual profile
+            d_prime_18O_profile = 1000 * np.log(self.d18O_liquid_soil/1000 + 1)
+            
+            # Calculate d17O from file D'17O and profile d18O
+            d_prime_17O_profile = D_prime_17O_file + 0.528 * d_prime_18O_profile
+            d17O_profile = (np.exp(d_prime_17O_profile/1000) - 1) * 1000
+            
+            self.d17O_liquid_soil = d17O_profile
+            print(f"✓ Using D'17O profile from file (range: {self._file_D17O_profile.min():.1f} to {self._file_D17O_profile.max():.1f} per meg)")
+        else:
+            # Use uniform D'17O from GUI rain value
+            d_prime_18O_rain = 1000 * np.log(self.d18O_liquid_soil/1000 + 1)
+            d_prime_17O_rain = self.config.atmospheric.D_prime_17O_rain/1000 + 0.528 * d_prime_18O_rain
+            d17O_rain = (np.exp(d_prime_17O_rain/1000) - 1) * 1000
+            self.d17O_liquid_soil = np.full(self.num_nodes, d17O_rain)
+            print(f"✓ Using uniform D'17O from rain value: {self.config.atmospheric.D_prime_17O_rain:.1f} per meg")
         
         self.alpha_1816_liq_vap_soil, self.alpha_1716_liq_vap_soil = self._lookup_fractionation_factors(self.soil_temperature)
         
@@ -1599,15 +1742,35 @@ class SoilEvaporationModel:
         }
         
         # Porosity already calculated above for mass-conservative initialization
-        self._update_diffusion_coefficients()
+        self._update_diffusion_coefficients(time_days=0.0)
     
     
-    def _update_diffusion_coefficients(self) -> None:
+    def _update_diffusion_coefficients(self, time_days: float = None) -> None:
         """
-        Update temperature and porosity-dependent molecular diffusion coefficients.
+        Update temperature, porosity, and pressure-dependent molecular diffusion coefficients.
+        
+        Args:
+            time_days: Current simulation time (for ERA5 pressure lookup)
         """
+        # Get current atmospheric pressure
+        current_pressure = self._get_current_atmospheric_pressure(time_days)
+        
+        # Calculate pressure correction factor
+        pressure_correction = (self.config.constants.standard_pressure / current_pressure) ** self.config.constants.pressure_exponent
+        
+        # Print pressure information during initialization for verification
+        if time_days is not None and abs(time_days) < 1e-6:  # Near time zero
+            pressure_change_percent = (current_pressure - self.config.constants.standard_pressure) / self.config.constants.standard_pressure * 100
+            print(f"✓ Atmospheric pressure correction initialized:")
+            print(f"  Current pressure: {current_pressure:.1f} Pa ({pressure_change_percent:+.1f}% vs standard)")
+            print(f"  Pressure correction factor: {pressure_correction:.4f}")
+            print(f"  Diffusion enhancement: {(pressure_correction - 1) * 100:+.1f}%")
+        
+        # Base diffusion coefficient with temperature, porosity, and pressure corrections
         D_H2O = (self.config.constants.D_H2O_air_20C * self.free_air_porosity * 
-                self.config.soil.tortuosity * ((self.soil_temperature + 273)/(20 + 273))**self.config.constants.temp_exponent)
+                self.config.soil.tortuosity * 
+                ((self.soil_temperature + 273)/(20 + 273))**self.config.constants.temp_exponent *
+                pressure_correction)
         
         self.D_H218O = D_H2O / self.config.constants.D_H216O_over_D_H218O
         self.D_H216O = self.D_H218O * self.config.constants.D_H216O_over_D_H218O

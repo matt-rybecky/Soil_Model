@@ -92,6 +92,89 @@ def load_target_data(file_path: Path) -> pd.DataFrame:
     except Exception as e:
         raise RuntimeError(f"Failed to load target data from {file_path}: {e}")
 
+
+def interpolate_target_to_model_grid(target_data: pd.DataFrame, depth_step: float, max_depth: float) -> pd.DataFrame:
+    """
+    Interpolate target data to model depth grid for smoother fitting
+    
+    Args:
+        target_data: Original target data DataFrame
+        depth_step: Model depth step (cm)
+        max_depth: Maximum model depth (cm)
+        
+    Returns:
+        DataFrame with interpolated values at all model depth nodes
+    """
+    from scipy.interpolate import interp1d
+    
+    # Create model depth grid
+    model_depths = np.arange(0, max_depth + depth_step, depth_step)
+    
+    # Get original data
+    orig_depths = target_data['depth'].values
+    orig_d18O = target_data['d18O'].values
+    orig_D17O = target_data['D17O'].values
+    orig_d18O_unc = target_data['d18O_uncertainty'].values
+    orig_D17O_unc = target_data['D17O_uncertainty'].values
+    orig_depth_unc = target_data['depth_uncertainty'].values
+    
+    # Only interpolate within the range of original measurements
+    min_orig_depth = orig_depths.min()
+    max_orig_depth = orig_depths.max()
+    
+    # Filter model depths to measurement range
+    valid_mask = (model_depths >= min_orig_depth) & (model_depths <= max_orig_depth)
+    interp_depths = model_depths[valid_mask]
+    
+    if len(interp_depths) == 0:
+        raise ValueError("No model depths overlap with measurement range")
+    
+    # Create interpolators (linear interpolation)
+    d18O_interp = interp1d(orig_depths, orig_d18O, kind='linear', bounds_error=False, 
+                          fill_value=(orig_d18O[0], orig_d18O[-1]))
+    D17O_interp = interp1d(orig_depths, orig_D17O, kind='linear', bounds_error=False,
+                          fill_value=(orig_D17O[0], orig_D17O[-1]))
+    
+    # For uncertainties, use conservative approach - interpolate and add measurement spacing uncertainty
+    d18O_unc_interp = interp1d(orig_depths, orig_d18O_unc, kind='linear', bounds_error=False,
+                              fill_value=(orig_d18O_unc[0], orig_d18O_unc[-1]))
+    D17O_unc_interp = interp1d(orig_depths, orig_D17O_unc, kind='linear', bounds_error=False,
+                              fill_value=(orig_D17O_unc[0], orig_D17O_unc[-1]))
+    depth_unc_interp = interp1d(orig_depths, orig_depth_unc, kind='linear', bounds_error=False,
+                               fill_value=(orig_depth_unc[0], orig_depth_unc[-1]))
+    
+    # Interpolate to model grid
+    interp_d18O = d18O_interp(interp_depths)
+    interp_D17O = D17O_interp(interp_depths)
+    interp_d18O_unc = d18O_unc_interp(interp_depths)
+    interp_D17O_unc = D17O_unc_interp(interp_depths)
+    interp_depth_unc = depth_unc_interp(interp_depths)
+    
+    # Add interpolation uncertainty (conservative estimate)
+    # Increase uncertainty for interpolated points based on measurement density
+    measurement_density = len(orig_depths) / (max_orig_depth - min_orig_depth)
+    interp_uncertainty_factor = np.sqrt(1 + 1/max(measurement_density, 1))
+    
+    interp_d18O_unc *= interp_uncertainty_factor
+    interp_D17O_unc *= interp_uncertainty_factor
+    
+    # Create interpolated DataFrame
+    interp_data = pd.DataFrame({
+        'depth': interp_depths,
+        'd18O': interp_d18O,
+        'D17O': interp_D17O,
+        'd18O_uncertainty': interp_d18O_unc,
+        'D17O_uncertainty': interp_D17O_unc,
+        'depth_uncertainty': interp_depth_unc
+    })
+    
+    print(f"✓ Interpolated target data to model grid:")
+    print(f"  Original points: {len(orig_depths)} → Model grid points: {len(interp_depths)}")
+    print(f"  Depth range: {interp_depths.min():.1f} - {interp_depths.max():.1f} cm (step: {depth_step:.1f} cm)")
+    print(f"  Uncertainty factor applied: {interp_uncertainty_factor:.2f} (accounts for interpolation)")
+    
+    return interp_data
+
 def interpolate_model_to_target_depths(model_depths: np.ndarray, 
                                      model_values: np.ndarray,
                                      target_depths: np.ndarray,
@@ -157,26 +240,39 @@ def denormalize_parameters(normalized_params: np.ndarray,
     bounds_array = np.array(bounds)
     return normalized_params * (bounds_array[:, 1] - bounds_array[:, 0]) + bounds_array[:, 0]
 
-def calculate_residual_statistics(residuals: np.ndarray) -> Dict[str, float]:
+def calculate_residual_statistics(residuals: np.ndarray, target_values: np.ndarray = None) -> Dict[str, float]:
     """
     Calculate comprehensive residual statistics
     
     Args:
         residuals: Array of residual values (target - model)
+        target_values: Array of target values for R-squared calculation (optional)
         
     Returns:
         Dictionary with residual statistics
     """
     residuals = np.asarray(residuals)
     
-    return {
+    stats = {
         'rmse': np.sqrt(np.mean(residuals**2)),
         'mae': np.mean(np.abs(residuals)),
         'max_absolute_error': np.max(np.abs(residuals)),
         'mean_bias': np.mean(residuals),
-        'std_residuals': np.std(residuals),
-        'r_squared': 1 - np.var(residuals) / (np.var(residuals) + np.var(residuals - np.mean(residuals)))
+        'std_residuals': np.std(residuals)
     }
+    
+    # Calculate R-squared if target values provided
+    if target_values is not None:
+        target_values = np.asarray(target_values)
+        ss_res = np.sum(residuals**2)  # Sum of squared residuals
+        ss_tot = np.sum((target_values - np.mean(target_values))**2)  # Total sum of squares
+        
+        if ss_tot > 0:
+            stats['r_squared'] = 1 - (ss_res / ss_tot)
+        else:
+            stats['r_squared'] = np.nan  # Undefined if no variance in target
+    
+    return stats
 
 def create_parameter_mapping() -> Dict[str, str]:
     """
@@ -186,6 +282,7 @@ def create_parameter_mapping() -> Dict[str, str]:
         Dictionary mapping parameter names to configuration paths
     """
     return {
+        # Atmospheric parameters
         'relative_humidity': 'atmospheric.relative_humidity',
         'temperature': 'atmospheric.mean_air_temperature', 
         'wind_speed': 'atmospheric.wind_speed',
@@ -193,8 +290,18 @@ def create_parameter_mapping() -> Dict[str, str]:
         'D_prime_17O_rain': 'atmospheric.D_prime_17O_rain',
         'd18O_vapor': 'atmospheric.d18O_vapor',
         'D_prime_17O_vapor': 'atmospheric.D_prime_17O_vapor',
+        
+        # Physical parameters
         'porosity': 'soil.total_porosity',
-        'tortuosity': 'soil.tortuosity'
+        'tortuosity': 'soil.tortuosity',
+        'theta_diff': 'constants.theta_diff',
+        'water_threshold': 'soil.water_content_threshold',
+        
+        # Numerical parameters
+        'depth': 'soil.depth',
+        'depth_step': 'numerical.depth_step',
+        'timestep_seconds': 'numerical.timestep_seconds',
+        'timestep_multiplier': 'numerical.timestep_multiplier'
     }
 
 def validate_parameter_bounds(bounds: Dict[str, Tuple[float, float]]) -> bool:
